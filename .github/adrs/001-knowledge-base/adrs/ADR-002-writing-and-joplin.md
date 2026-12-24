@@ -28,7 +28,7 @@ Paths are taken from the top of the repository. The state folder is `git rev-par
 
 **Export.** `kb export BASE FOLDER` writes a new folder of raw files that Joplin's own import takes, and never starts the client. Everything stands under one new notebook with the time in its name. Beside the notes lie two batch files, for an empty profile and for one in use, and `kb` prints the command and the number of notes to compare. `--changed` writes only pages that are new or changed since the import. Exported notes carry `source_application: kb`, and the import leaves those out and counts them, unless `--with-exported` is given: that is for a profile that was filled from `kb` and is now the only copy.
 
-What is exported is the text on disk, without ignored files and without the versions that an import put beside a page. A page lies in the notebooks of its front matter if they still match its folder, else in those its folders name, and a page at the top lies in the new notebook itself. A page that never was in Joplin gives its title and its whole text. Links outside code are rewritten to the exported notes; wikilinks and front matter keys that Joplin has no place for are left out of this and reported once. The folder must not exist yet and must not lie in the base, and its parent must exist. The number to compare in a profile in use is the one that Joplin's `status` prints for the new notebook, since its total leaves out conflicts. `kb` warns about links that lead out of the export and about a backslash before a line break in a title. A target path with a quote mark is refused.
+What is exported is the text on disk, without ignored files and without the versions that an import put beside a page. A page lies in the notebooks of its front matter if they still match its folder, else in those its folders name, and a page at the top lies in the new notebook itself. The folder `archive/` is not a notebook: what lies in it goes to the notebooks below it. A page that never was in Joplin gives its title and its whole text. Links outside code are rewritten to the exported notes; wikilinks and front matter keys that Joplin has no place for are left out of this and reported once. The folder must not exist yet and must not lie in the base, and its parent must exist. The number to compare in a profile in use is the one that Joplin's `status` prints for the new notebook, since its total leaves out conflicts. `kb` warns about links that lead out of the export and about a backslash before a line break in a title. A target path with a quote mark is refused.
 
 ## Why
 
@@ -41,7 +41,7 @@ What is exported is the text on disk, without ignored files and without the vers
 - One write takes about 40 git calls, about 1 second on a loaded machine.
 - `commit-tree` signs nothing and `post-commit` hooks do not run. `pre-commit` and `commit-msg` do.
 - An edit that somebody saves in the few calls between the last look at a file and its rename is lost from the disk. Power loss is not covered.
-- An empty `HEAD.lock` that a killed git leaves is reported and never deleted.
+- A lock that a killed git leaves (`HEAD.lock`, that of the branch, `index.lock`) is removed only when it is provably ours. Any other is named, never deleted, and the write is refused.
 - A shallow clone or a new `git init` of the notes brings notes back that were deleted here.
 - The notes folder needs `.gitattributes` with `* -text`, and the import writes it.
 - Coordinates, attachments, tags, conflicts, trash and encrypted notes are left out and counted.
