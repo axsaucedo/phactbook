@@ -17,7 +17,7 @@ build: ## build the release program, target/release/kb
 	cargo build --release --locked -j 2
 
 run: build ## run kb on throwaway settings in ./tmp, as make run ARGS="bases"
-	@mkdir -p tmp/home
+	@mkdir -p tmp/home; [ -f tmp/home/.gitconfig ] || printf '[user]\n\tname = kb trial\n\temail = trial@example.invalid\n' > tmp/home/.gitconfig # HOME moves, so git would not know who commits
 	@HOME=$(CURDIR)/tmp/home KB_CONFIG=$(CURDIR)/tmp/config.toml target/release/kb $(ARGS)
 
 test: build ## run the checks against the built program
