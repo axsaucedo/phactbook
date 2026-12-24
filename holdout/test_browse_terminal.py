@@ -85,7 +85,7 @@ def everything(t):
         seen |= {(c.fg, c.bg, c.data) for _, _, c in t.cells()}
         rows = t.screen.display
         assert rows[0].strip() and rows[-1].strip(), "no blank row at the top or at the bottom"
-    assert not SIXTEEN.search(t.raw), "24-bit colours only"
+    assert not SIXTEEN.search(re.sub(rb"[34]8;2;\d+;\d+;\d+", b"", t.raw)), "24-bit colours only"
     return seen
 
 

@@ -50,7 +50,7 @@ def test_the_colours_on_a_terminal(box, sea):
         assert NEON not in plain and b"55;13;77" not in plain, (args, "elsewhere never the signal colours")
         assert PURPLE in plain, (args, "elsewhere the turn begins in purple")
         for raw in (pane, plain):
-            assert not re.search(rb"\x1b\[(?:[\d;]*;)?(?:3[0-7]|4[0-7]|9[0-7]|10[0-7]|[34]8;5;\d+)m", raw), (args, "24-bit colours only")
+            assert not re.search(rb"\x1b\[(?:[\d;]*;)?(?:3[0-7]|4[0-7]|9[0-7]|10[0-7]|[34]8;5;\d+)m", re.sub(rb"[34]8;2;\d+;\d+;\d+", b"", raw)), (args, "24-bit colours only")
             assert raw.rstrip().endswith((b"\x1b[0m", b"\x1b[m")) or raw.rfind(b"\x1b[0m") > raw.rfind(b"38;2;") or raw.rfind(b"\x1b[39m") > raw.rfind(b"38;2;"), (args, "leaves the terminal as it was")
         out = box.tty(*args, "--json", PH_PANE="p1").decode()
         assert not CONTROL.search(out)
