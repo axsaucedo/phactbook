@@ -33,12 +33,14 @@ def test_the_names_of_notes(kb, notes):
     assert pages == ["same.md", "same-2.md", "same-3.md", "index-2.md", "first-line.md", "\xfcber-stra\xdfe.md", "untitled.md"]
     long = kb.json("note", "word " * 60)["page"][6:]
     assert len(long.encode()) <= 103 and kb.json("show", "notes/" + long)["title"] == ("word " * 20).strip()
+    tab = kb.json("note", "one\ttwo")["page"]
+    assert tab == "notes/one-two.md" and kb.json("show", tab)["title"] == "one\ttwo"
     kb("note", "  ", code=2)
     kb("note", code=2)
 
 
 def test_without_a_place_for_notes(kb):
-    assert "--notes" in kb("note", "x", code=3).err
+    assert "kb add --notes PATH" in kb("note", "x", code=3).err
     kb("add", kb.base("read", {"a.md": ""}), "--accept", "--notes")
     kb("note", "x", code=3)
 
@@ -64,19 +66,23 @@ def test_edit_commits_what_was_saved(kb, w):
 
 def test_when_an_edit_stays_uncommitted(kb, w):
     head = kb.git(w, "rev-parse", "HEAD")
+    r = kb("edit", "w/a")
+    assert "--log" in r.out and "not committed" in r.out
+    kb.git(w, "checkout", "-q", "a.md")
     r = kb("edit", "w/a", "--json")
-    assert json.loads(r.out)["commit"] is None and "--log" in r.err  # the log wants a line
+    assert json.loads(r.out)["commit"] is None and "--log" in r.err and "not committed" in r.err  # the log wants a line
     assert kb.json("edit", "w/a", "--log", "- x")["commit"] is None  # it had uncommitted changes before
     assert kb.json("edit", "w/log", "--log", "- x")["commit"] is None
-    kb("edit", "w/a", "--log", "- x", env={"VISUAL": "false"}, code=2)
+    assert "w/a.md" in kb("edit", "w/a", "--log", "- x", env={"VISUAL": "false"}, code=2).err
     assert kb.git(w, "rev-parse", "HEAD") == head and kb.git(w, "status", "--porcelain") == " M a.md\n M log.md\n"
 
 
 def test_somebody_writes_the_page_while_the_editor_is_open(kb, w):
-    inner = f"'{KB}' write w/a.md --read {kb.json('show', 'w/a')['version']} --log '- theirs' < '{kb.folder}/theirs' && echo mine > "
+    inner = f"'{KB}' write w/a.md --read {kb.json('show', 'w/a')['version']} --log '- theirs' < '{kb.folder}/theirs' >&2 && echo mine > "
     put(kb.folder / "theirs", "theirs\n")
-    r = kb("edit", "w/a", "--log", "- mine", env={"VISUAL": inner}, code=3)
-    assert "meanwhile" in r.err and kb.git(w, "show", "HEAD:a.md") == "theirs\n" and (w / "a.md").read_text() == "mine\n"
+    r = kb("edit", "w/a", "--log", "- mine", "--json", env={"VISUAL": inner})
+    assert json.loads(r.out)["commit"] is None and "meanwhile" in r.err and "not committed" in r.err
+    assert kb.git(w, "show", "HEAD:a.md") == "theirs\n" and (w / "a.md").read_text() == "mine\n"
     assert kb.git(w, "status", "--porcelain") == " M a.md\n"
 
 

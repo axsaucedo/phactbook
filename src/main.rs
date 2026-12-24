@@ -1,6 +1,7 @@
 //! kb: knowledge bases of Markdown pages, for a person and for agents.
 mod add;
 mod base;
+mod browse;
 mod change;
 mod check;
 mod find;
@@ -9,6 +10,7 @@ mod log;
 mod look;
 mod out;
 mod pages;
+mod render;
 mod write;
 
 use base::{Config, World};
@@ -96,6 +98,10 @@ pub const COMMANDS: &[Command] = &[
             ("--base", "BASE", "search one base and not all, also -b"),
         ],
         json: "a list of `page`, `base`, `path`, `title`, `archived`, `matches` (`line`, `text`: the first line for each word)" },
+    Command { name: "open", args: "[PAGE]", words: (0, 1), run: open,
+        help: "the browser, for a person",
+        options: &[],
+        json: "none" },
     Command { name: "write", args: "PAGE", words: (1, 1), run: change::write,
         help: "add or change a page in one commit, with its text from standard input",
         options: &[
@@ -194,8 +200,9 @@ fn run() -> Res<i32> {
     match chosen {
         Some(c) if wants_help => out::help(Some(c), args.json),
         None if wants_help => out::help(None, args.json),
-        // An agent must not hang in a full-screen program, and the browser is not built yet.
         None if args.json => return Err(wrong("name a command. 'kb help' lists them")),
+        None if browse::terminals() => return browse::open(None),
+        // An agent must not hang in a full-screen program.
         None => {
             out::help(None, false);
             return Ok(2);
@@ -214,6 +221,13 @@ fn main() {
         f.code
     });
     std::process::exit(code);
+}
+
+fn open(a: &Args) -> Res<i32> {
+    if a.json {
+        return Err(wrong("the browser prints no JSON. 'kb show PAGE --json' does"));
+    }
+    browse::open(a.words.first().map(String::as_str))
 }
 
 fn help(a: &Args) -> Res<i32> {

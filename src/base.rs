@@ -6,7 +6,7 @@ use std::{
     collections::HashMap,
     fs, io,
     path::{Component, Path, PathBuf},
-    rc::Rc,
+    sync::Arc,
 };
 
 #[derive(Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
@@ -87,7 +87,7 @@ fn read_toml<T: serde::de::DeserializeOwned>(path: &Path) -> Res<Option<T>> {
 }
 
 impl Config {
-    fn path() -> Res<PathBuf> {
+    pub fn path() -> Res<PathBuf> {
         let named = std::env::var_os("KB_CONFIG").filter(|v| !v.is_empty());
         let path = named.map_or_else(|| expand("~/.config/kb/config.toml"), PathBuf::from);
         std::path::absolute(&path).map_err(|e| wrong(format!("{}: {e}", path.display())))
@@ -174,7 +174,7 @@ pub struct Base {
     pub repo: Option<Repo>,
     /// Paths inside the base, sorted.
     pub pages: Vec<String>,
-    pub folders: RefCell<HashMap<PathBuf, Rc<HashMap<String, bool>>>>,
+    pub folders: RefCell<HashMap<PathBuf, Arc<HashMap<String, bool>>>>,
     pub files: OnceCell<Vec<(String, String)>>,
     pub joplin: OnceCell<HashMap<String, String>>,
     /// A page that is not on disk and is treated as if it were.

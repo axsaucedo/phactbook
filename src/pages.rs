@@ -12,7 +12,7 @@ use std::{
     collections::{BTreeSet, HashMap},
     fs,
     path::{Component, Path, PathBuf},
-    rc::Rc,
+    sync::Arc,
 };
 use unicode_normalization::UnicodeNormalization;
 
@@ -119,6 +119,8 @@ pub struct Page {
     pub links: Vec<Link>,
     pub blocks: Vec<Block>,
     joplin_id: Option<String>,
+    /// A date of the front matter, for the order of a list and to be shown.
+    pub updated: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -175,7 +177,9 @@ fn field(front: &str, key: &str) -> Option<String> {
     let value = match value.chars().next()? {
         '"' => {
             let end = value.rfind('"').filter(|e| *e > 0)?;
-            serde_json::from_str(&value[..=end]).unwrap_or_else(|_| value[1..end].to_string())
+            let exact = serde_json::from_str::<String>(&value[..=end]).unwrap_or_else(|_| value[1..end].to_string());
+            // A tab is part of a title. A line break is not, since a title is shown on one line.
+            return Some(exact.lines().map(str::trim).collect::<Vec<_>>().join(" ").trim().to_string()).filter(|v| !v.is_empty());
         }
         '\'' => value[1..].rsplit_once('\'')?.0.replace("''", "'"),
         '|' | '>' => lines.take_while(|l| l.starts_with(' ') || l.is_empty()).map(str::trim).collect::<Vec<_>>().join(" "),
@@ -287,7 +291,8 @@ impl Page {
         let heading = Some(one_line(&heading)).filter(|h| !h.is_empty());
         let name = path.rsplit('/').next().unwrap_or(path);
         let title = field(&front, "title").or(heading).unwrap_or_else(|| name.strip_suffix(".md").unwrap_or(name).to_string());
-        Page { path: path.into(), title, raw, unread: None, links, blocks: b.all, joplin_id: field(&front, "joplin_id") }
+        let updated = field(&front, "updated").filter(|d| d.starts_with(|c: char| c.is_ascii_digit()));
+        Page { path: path.into(), title, raw, unread: None, links, blocks: b.all, joplin_id: field(&front, "joplin_id"), updated }
     }
 
     pub fn row(&self, base: &Base) -> Row {
@@ -365,7 +370,7 @@ impl Base {
     }
 
     /// The names in a folder, and whether each is a folder. The disk's own "does it exist" would say yes to the wrong case.
-    fn names(&self, dir: &Path) -> Rc<HashMap<String, bool>> {
+    fn names(&self, dir: &Path) -> Arc<HashMap<String, bool>> {
         if let Some(known) = self.folders.borrow().get(dir) {
             return known.clone();
         }
@@ -376,7 +381,7 @@ impl Base {
         if let Some(Component::Normal(next)) = imagined.as_ref().and_then(|p| p.strip_prefix(dir).ok()?.components().next()) {
             names.entry(next.to_string_lossy().into()).or_insert(imagined != Some(dir.join(next)));
         }
-        let names = Rc::new(names);
+        let names = Arc::new(names);
         self.folders.borrow_mut().insert(dir.into(), names.clone());
         names
     }

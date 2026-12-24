@@ -18,3 +18,8 @@ markers = [
   "spec: the expected answer comes from a published text",
   "rule: the expected answer is only our own rule",
 ]
+
+[dependency-groups]
+dev = [
+    "pyte==0.8.2",
+]
