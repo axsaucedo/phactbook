@@ -1,0 +1,403 @@
+//! What a base is: its rules, the config that lists the bases, and which base a name or a folder means.
+use crate::{Fail, Res, git, git::Repo, pages, refused, wrong};
+use serde::{Deserialize, Serialize};
+use std::{
+    cell::{OnceCell, RefCell},
+    collections::HashMap,
+    fs, io,
+    path::{Component, Path, PathBuf},
+    rc::Rc,
+};
+
+#[derive(Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub enum Links {
+    #[default]
+    #[serde(rename = "markdown")]
+    Markdown,
+    #[serde(rename = "no-extension")]
+    NoExtension,
+    #[serde(rename = "wiki")]
+    Wiki,
+}
+
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Complete {
+    Listed,
+    Reached,
+}
+
+/// What kb.toml may hold. An unknown key is an error, so that a typo cannot switch a check off.
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rules {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub links: Option<Links>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub index: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub complete: Option<Complete>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub log: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub log_since: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grades: Option<Vec<String>>,
+}
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Entry {
+    pub name: String,
+    pub path: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub notes: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rules: Option<Rules>,
+}
+
+impl Entry {
+    pub fn dir(&self) -> PathBuf {
+        let path = expand(&self.path);
+        path.canonicalize().unwrap_or(path)
+    }
+}
+
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Config {
+    #[serde(default, rename = "base", skip_serializing_if = "Vec::is_empty")]
+    pub bases: Vec<Entry>,
+}
+
+/// Reads TOML, or None when there is no such file. Every error names the file.
+fn read_toml<T: serde::de::DeserializeOwned>(path: &Path) -> Res<Option<T>> {
+    let fail = |e: String| wrong(format!("{}: {}", path.display(), e.trim()));
+    match fs::read_to_string(path) {
+        Ok(text) => match toml::from_str(&text) {
+            Ok(value) => Ok(Some(value)),
+            Err(e) => {
+                let line = e.span().map_or(1, |s| 1 + text[..s.start].matches('\n').count());
+                Err(fail(format!("line {line}: {}", e.message())))
+            }
+        },
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(fail(e.to_string())),
+    }
+}
+
+impl Config {
+    fn path() -> Res<PathBuf> {
+        let named = std::env::var_os("KB_CONFIG").filter(|v| !v.is_empty());
+        let path = named.map_or_else(|| expand("~/.config/kb/config.toml"), PathBuf::from);
+        std::path::absolute(&path).map_err(|e| wrong(format!("{}: {e}", path.display())))
+    }
+
+    pub fn load() -> Res<Config> {
+        let path = Config::path()?;
+        let config: Config = read_toml(&path)?.unwrap_or_default();
+        for (i, e) in config.bases.iter().enumerate() {
+            good_name(&e.name).map_err(|f| wrong(format!("{}: {}", path.display(), f.message)))?;
+            if config.bases[..i].iter().any(|o| o.name == e.name) {
+                return Err(wrong(format!("{}: two bases have the name {}", path.display(), e.name)));
+            }
+        }
+        Ok(config)
+    }
+
+    /// Reads the config again under a lock, so that two agents who register at once both succeed.
+    pub fn change(edit: impl FnOnce(&mut Config) -> Res<()>) -> Res<()> {
+        let path = Config::path()?;
+        let path = path.canonicalize().unwrap_or(path); // a link to a dotfiles folder stays a link
+        let folder = path.parent().unwrap_or(Path::new("/"));
+        let fail = |e: io::Error| wrong(format!("{}: {e}", path.display()));
+        fs::create_dir_all(folder).map_err(fail)?;
+        let lock = fs::File::open(folder).map_err(fail)?;
+        lock.lock().map_err(fail)?;
+        let before = Config::load()?;
+        let mut after = before.clone();
+        edit(&mut after)?;
+        if after != before {
+            let text = toml::to_string(&after).map_err(|e| wrong(e.to_string()))?;
+            let new = path.with_extension(format!("new-{}", std::process::id()));
+            fs::write(&new, text).and_then(|()| fs::rename(&new, &path)).map_err(fail)?;
+        }
+        Ok(())
+    }
+}
+
+pub fn good_name(name: &str) -> Res<()> {
+    if name.is_empty() || name == "." || name == ".." || name.contains('/') || name.chars().any(char::is_control) {
+        return Err(wrong(format!("'{name}' cannot be the name of a base, choose another with --name")));
+    }
+    Ok(())
+}
+
+pub fn expand(path: &str) -> PathBuf {
+    match (path.strip_prefix('~'), std::env::var_os("HOME")) {
+        (Some(rest), Some(home)) if rest.is_empty() || rest.starts_with('/') => PathBuf::from(home).join(rest.trim_start_matches('/')),
+        _ => path.into(),
+    }
+}
+
+pub fn folder(path: &str) -> Res<PathBuf> {
+    match expand(path).canonicalize() {
+        Ok(p) if p.is_dir() => Ok(p),
+        Ok(_) => Err(wrong(format!("{path} is not a folder"))),
+        Err(e) => Err(wrong(format!("{path}: {e}"))),
+    }
+}
+
+pub fn folder_name(path: &Path) -> String {
+    path.file_name().unwrap_or_default().to_string_lossy().into_owned()
+}
+
+/// The rules of a folder, and whether they stand in its own kb.toml.
+pub fn rules(root: &Path, stored: Option<&Rules>) -> Res<(Rules, bool)> {
+    if !root.is_dir() {
+        return Err(wrong(format!("the folder {} is gone", root.display())));
+    }
+    let (rules, own) = match (read_toml(&root.join("kb.toml"))?, stored) {
+        (Some(rules), _) => (rules, true),
+        (None, Some(rules)) => (rules.clone(), false),
+        // The rules stood there when it was registered. Going on without them would check nothing and say so nowhere.
+        (None, None) => return Err(wrong(format!("{}/kb.toml is gone, and with it the rules of this base", root.display()))),
+    };
+    Ok((rules, own))
+}
+
+pub struct Base {
+    pub name: String,
+    pub root: PathBuf,
+    pub rules: Rules,
+    pub own: bool,
+    pub repo: Option<Repo>,
+    /// Paths inside the base, sorted.
+    pub pages: Vec<String>,
+    pub folders: RefCell<HashMap<PathBuf, Rc<HashMap<String, bool>>>>,
+    pub files: OnceCell<Vec<(String, String)>>,
+    pub joplin: OnceCell<HashMap<String, String>>,
+}
+
+impl Base {
+    pub fn load(name: &str, root: &Path, stored: Option<&Rules>) -> Res<Base> {
+        let (rules, own) = rules(root, stored)?;
+        let (pages, repo) = pages::list(root)?;
+        let (name, root) = (name.to_string(), root.to_path_buf());
+        let (folders, files, joplin) = Default::default();
+        let base = Base { name, root, rules, own, repo, pages, folders, files, joplin };
+        base.validate()?;
+        Ok(base)
+    }
+
+    pub fn links(&self) -> Links {
+        self.rules.links.unwrap_or_default()
+    }
+
+    /// The path as git knows it, from the top of the repository.
+    pub fn in_repo(&self, path: &str) -> String {
+        format!("{}{path}", self.repo.as_ref().map_or("", |r| &r.prefix))
+    }
+
+    fn validate(&self) -> Res<()> {
+        let r = &self.rules;
+        let source = if self.own { self.root.join("kb.toml") } else { Config::path()? };
+        let fail = |what: String| Err(wrong(format!("{}: the rules of {}: {what}", source.display(), self.name)));
+        if let Some(index) = &r.index
+            && !self.is_page(index)
+        {
+            return fail(format!("the index {index} is not a page of this base"));
+        }
+        if let Some(log) = &r.log
+            && self.kind(log) != Some(false)
+            && !self.ever(log)?
+        {
+            return fail(format!("the log {log} is not a file of this base"));
+        }
+        if r.complete.is_some() && r.index.is_none() {
+            return fail("complete needs an index".into());
+        }
+        if r.grades.as_ref().is_some_and(|g| g.is_empty() || g.iter().any(|w| w.trim_matches(['[', ']', ' ']).is_empty())) {
+            return fail("grades needs words, and none may be empty".into());
+        }
+        if let Some(since) = &r.log_since {
+            if r.log.is_none() {
+                return fail("log_since needs a log".into());
+            }
+            // A shallow clone may lack the commit through no fault of the rules, and gets a note from the check.
+            let commit = format!("{since}^{{commit}}");
+            if let Some(repo) = self.repo.as_ref().filter(|r| !r.shallow)
+                && (since.is_empty() || since.starts_with('-') || git::ask(&repo.top, &["rev-parse", "-q", "--verify", &commit])?.is_none())
+            {
+                return fail(format!("log_since: git knows no commit '{since}'"));
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether a commit of HEAD's history had this file. A log that was deleted is a finding and not a typo.
+    fn ever(&self, path: &str) -> Res<bool> {
+        let Some(repo) = &self.repo else { return Ok(false) };
+        if !Path::new(path).components().all(|c| matches!(c, Component::Normal(_))) {
+            return Ok(false);
+        }
+        let place = format!(":(top,literal){}", self.in_repo(path));
+        // A folder has a history too, so ask for the file itself in the commit before it went away.
+        let found = git::ask(&repo.top, &["log", "--full-history", "-m", "--diff-filter=AMD", "--raw", "--format=", "-z", "HEAD", "--", &place])?;
+        Ok(found.is_some_and(|out| out.split('\0').any(|p| p == self.in_repo(path))))
+    }
+}
+
+/// Where a base lies for this call.
+#[derive(Clone)]
+pub struct Place {
+    pub name: String,
+    pub root: PathBuf,
+    /// Its place in the config, or None for a folder with a kb.toml that nobody registered.
+    pub entry: Option<usize>,
+}
+
+pub struct World {
+    pub config: Config,
+    pub cwd: PathBuf,
+    pub here: Option<Place>,
+}
+
+impl World {
+    pub fn new() -> Res<World> {
+        let config = Config::load()?;
+        let cwd = std::env::current_dir().and_then(|d| d.canonicalize());
+        let cwd = cwd.map_err(|e| wrong(format!("the folder you stand in: {e}")))?;
+        let here = place(&config, &cwd)?;
+        Ok(World { config, cwd, here })
+    }
+
+    pub fn load(&self, place: &Place) -> Res<Base> {
+        let stored = place.entry.and_then(|i| self.config.bases[i].rules.as_ref());
+        Base::load(&place.name, &place.root, stored).map_err(|f| Fail { message: format!("{}: {}", place.name, f.message), ..f })
+    }
+
+    /// All registered bases. The one you stand in is the checkout you stand in.
+    pub fn all(&self) -> Vec<Place> {
+        let one = |(i, e): (usize, &Entry)| match &self.here {
+            Some(h) if h.entry == Some(i) => h.clone(),
+            _ => Place { name: e.name.clone(), root: e.dir(), entry: Some(i) },
+        };
+        self.config.bases.iter().enumerate().map(one).collect()
+    }
+
+    /// The base with this name. A registered one wins over the folder you stand in.
+    fn named(&self, name: &str) -> Option<Place> {
+        self.all().into_iter().chain(self.here.clone()).find(|p| p.name == name)
+    }
+
+    /// A base by its name, else by a folder in it.
+    pub fn base(&self, word: &str) -> Res<Place> {
+        if let Some(place) = self.named(word) {
+            return Ok(place);
+        }
+        let unknown = || wrong(format!("{word} is no registered base and no folder of one. 'kb bases' lists them, 'kb add' registers a folder"));
+        place(&self.config, &folder(word).map_err(|_| unknown())?)?.ok_or_else(unknown)
+    }
+
+    /// The bases that a command covers: those it names, or all registered ones.
+    pub fn chosen(&self, words: &[String]) -> Res<Vec<Place>> {
+        if words.is_empty() {
+            return Ok(self.all());
+        }
+        let mut out: Vec<Place> = vec![];
+        for word in words {
+            let place = self.base(word)?;
+            if !out.iter().any(|p| p.root == place.root) {
+                out.push(place);
+            }
+        }
+        Ok(out)
+    }
+
+    /// A page by BASE/PATH, or by a path in the base you stand in: from the folder you are in, else from the top of the base.
+    pub fn page(&self, word: &str) -> Res<(Base, String)> {
+        let find = |place: &Place, paths: &[String]| -> Res<Option<(Base, String)>> {
+            let base = self.load(place)?;
+            let page = paths.iter().flat_map(|p| [p.clone(), format!("{p}.md")]).find(|p| base.is_page(p));
+            Ok(page.map(|page| (base, page)))
+        };
+        let mut tries = vec![];
+        if let Some((name, path)) = word.split_once('/')
+            && let Some(place) = self.named(name)
+        {
+            tries.push(find(&place, &[path.to_string()]));
+        }
+        if let Some(here) = &self.here {
+            let near = pages::fold(&self.cwd, word);
+            let near = near.strip_prefix(&here.root).map(|p| p.to_string_lossy().into_owned());
+            tries.push(find(here, &near.into_iter().chain([word.to_string()]).collect::<Vec<_>>()));
+        }
+        let (mut found, mut failed): (Vec<(Base, String)>, Option<Fail>) = (vec![], None);
+        for one in tries {
+            match one {
+                Ok(Some((base, page))) if !found.iter().any(|(b, p)| b.root == base.root && *p == page) => found.push((base, page)),
+                Ok(_) => {}
+                Err(f) => failed = Some(f),
+            }
+        }
+        // The full id always works. Lists print it, and else there would be no way to name such a page.
+        let full = |(b, p): &(Base, String)| format!("{}/{p}", b.name) == word;
+        if found.iter().filter(|f| full(f)).count() == 1 {
+            found.retain(full);
+        }
+        match found.len() {
+            1 => Ok(found.remove(0)),
+            0 => Err(failed.unwrap_or_else(|| wrong(format!("there is no page {word}")))),
+            _ => {
+                let all: Vec<String> = found.iter().map(|(b, p)| format!("{}/{p} in {}", b.name, b.root.display())).collect();
+                Err(wrong(format!("{word} may be {}", all.join(", or "))))
+            }
+        }
+    }
+}
+
+/// The base that holds a folder: the nearest kb.toml upwards, else a registered base, also as another worktree of it.
+fn place(config: &Config, dir: &Path) -> Res<Option<Place>> {
+    let repo = git::repo(dir)?;
+    let mut own = None;
+    for a in dir.ancestors() {
+        if a.join("kb.toml").is_file() {
+            own = Some(a.to_path_buf());
+            break;
+        }
+        if repo.as_ref().is_some_and(|r| r.top == a) {
+            break;
+        }
+    }
+    let mut spots = vec![];
+    for (i, e) in config.bases.iter().enumerate() {
+        let path = e.dir();
+        if let Some(here) = &repo
+            && may_share(&path, here)
+            && let Some(other) = git::repo(&path)?
+            && other.common == here.common
+            && other.top != here.top
+        {
+            spots.push((i, here.top.join(other.prefix.trim_end_matches('/')), false));
+        }
+        spots.push((i, path, true));
+    }
+    spots.retain(|(_, spot, _)| own.as_ref().map_or(dir.starts_with(spot), |o| o == spot));
+    let best = spots.into_iter().max_by_key(|(_, spot, direct)| (spot.components().count(), *direct));
+    Ok(match (best, own) {
+        (Some((i, root, _)), _) => Some(Place { name: config.bases[i].name.clone(), root, entry: Some(i) }),
+        (None, Some(root)) => Some(Place { name: folder_name(&root), root, entry: None }),
+        (None, None) => None,
+    })
+}
+
+/// Spares a call of git for each base that plainly lies in another repository.
+fn may_share(path: &Path, repo: &Repo) -> bool {
+    let git = path.ancestors().map(|a| a.join(".git")).find(|g| g.exists());
+    path.is_dir() && git.is_some_and(|g| !g.is_dir() || g.canonicalize().is_ok_and(|g| g == repo.common))
+}
+
+pub fn taken(name: &str, path: &str) -> Fail {
+    refused(format!("the name {name} belongs to {path}. Choose another with --name"))
+}
