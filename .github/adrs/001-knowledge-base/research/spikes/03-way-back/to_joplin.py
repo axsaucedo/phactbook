@@ -86,7 +86,13 @@ def write_raw(pages, out, root=None):
         for name, k in (("todo_due", "due"), ("todo_completed", "done"), ("author", "author"), ("source_url", "source"), ("markup_language", "markup")):
             if k in p:
                 props[name] = p[k]
-        (out / f"{props['id']}.md").write_bytes(item(p["title"], body, **props, type_=NOTE))
+        (out / f"{props['id']}.md").write_bytes(item(p["title"], body, **props, source_application="kb", type_=NOTE))
+    # Joplin skips files that do not end in .md. The status command says how many notes there are now, and gives the client time:
+    # one that ends right after an import can lose the last notes.
+    folder = f'import --format raw "{out.resolve()}"'
+    (out / "into-empty.txt").write_text(f"{folder}\nstatus\n")
+    if root:
+        (out / "into-used.txt").write_text(f'mkbook "{root}"\n{folder} "{root}"\nstatus\n')
     return warnings
 
 

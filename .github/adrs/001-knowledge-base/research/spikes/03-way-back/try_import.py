@@ -3,7 +3,7 @@
     python3 ../02-profile-and-pages/round_trip.py tmp/round     # first: makes the notes and the base
     python3 try_import.py tmp/round tmp/back [part ...]
 """
-import re, shutil, sys
+import os, re, shutil, sys
 from collections import Counter
 from pathlib import Path
 
@@ -108,6 +108,13 @@ def copy_of_source():
     return Profile(work / "src", new=False)
 
 
+def into(b, form, out, *name):
+    """Through a batch file with one more command after the import, because a client that ends right after an import can lose the last notes (part 8)."""
+    lines = work / "import.txt"
+    lines.write_text(f'import --format {form} "{out}" ' + " ".join(f'"{n}"' for n in name) + "\nstatus\n")
+    return b.run("batch", lines).split("# Attachments")[0]
+
+
 def write(form, pages, root=None):
     out = fresh("out." + form)
     fresh("out.jex.raw")
@@ -124,7 +131,7 @@ if part("1: into an empty profile"):
     for form in ("raw", "jex", "md_frontmatter"):
         out, warnings = write(form, pages)
         b = Profile(work / "b")
-        print(f"{form}: said:", said(b.import_(form, out)), "| our warnings:", warnings)
+        print(f"{form}: said:", said(into(b, form, out)), "| our warnings:", warnings)
         compare(read(b), pages, root=out.name if form == "md_frontmatter" else None)
 
 if part("2: into a profile in use"):
@@ -134,7 +141,7 @@ if part("2: into a profile in use"):
         before = rows(b)
         if name:
             b.run("mkbook", name)
-        print(f"{form}, notebook named: {name}: said:", said(b.import_(form, out, *([name] if name else []))))
+        print(f"{form}, notebook named: {name}: said:", said(into(b, form, out, *([name] if name else []))))
         compare(read(b), pages, root=name or "Mine", old=before["notes"], flat=form == "raw")
         harm(before, rows(b))
 
@@ -144,7 +151,7 @@ if part("3: with no target, as the desktop app does"):
         b = in_use("b")
         before, plain = rows(b), b.command
         b.command = lambda *a: [plain(*a)[0], "-r", str(HERE / "no-target.js"), *plain(*a)[1:]]
-        print(f"root {root}: said:", said(b.import_("raw", out)))
+        print(f"root {root}: said:", said(into(b, "raw", out)))
         b.command = plain
         compare(read(b), pages, root=root, old=before["notes"])
         harm(before, rows(b))
@@ -165,7 +172,7 @@ if part("4: back into the profile the notes came from"):
         b = copy_of_source()
         before = rows(b)
         b.run("mkbook", ROOT)
-        print(f"{name}: said:", said(b.import_("raw", out, ROOT)), "| our warnings:", warnings)
+        print(f"{name}: said:", said(into(b, "raw", out, ROOT)), "| our warnings:", warnings)
         raw = read(b)
         compare(raw, chosen, root=ROOT, old=before["notes"], flat=True)
         harm(before, rows(b))
@@ -174,8 +181,13 @@ if part("4: back into the profile the notes came from"):
         print("  link in ours:", n["body"].strip().replace(target, "<old id>"), "->", by_id.get(n["body"].split(":/")[1][:32], "nothing"))
         again = fresh("base-again")
         shutil.copytree(base, again)
-        count, _ = import_into(again, read_profile(b.data / "database.sqlite"))
-        print("  kb import after that:", dict(count))
+        items = read_profile(b.data / "database.sqlite")
+        # The mark is what the next import can tell our copies by. Without it, each of them becomes a second page.
+        for label, notes in (("as it is", items["notes"]), ("leaving out notes marked kb", [n for n in items["notes"] if n["source_application"] != "kb"])):
+            shutil.rmtree(again)
+            shutil.copytree(base, again)
+            count, _ = import_into(again, dict(items, notes=notes))
+            print(f"  kb import after that, {label}: new {count['new']}, same {count['same']}")
 
 if part("5: which properties may be left out"):
     out = fresh("out.raw")
@@ -195,7 +207,7 @@ if part("5: which properties may be left out"):
     one("before 1970", created_time="1969-12-31T00:00:00.000Z")
     one("marked", source_application="kb")
     b = Profile(work / "b")
-    print("said:", said(b.import_("raw", out)))
+    print("said:", said(into(b, "raw", out)))
     raw = read(b)
     for n in raw["note"].values():
         print(f"  {n['title']}: in {notebook(raw, n['parent_id'])};", {k: v for k, v in n.items() if v not in ("", "0", "0.00000000", "0.0000") and k not in ("id", "parent_id", "title", "body", "type_")})
@@ -210,7 +222,7 @@ if part("6: files that go wrong"):
         b = Profile(work / "b")
         for args in prepare:
             b.run(*args)
-        result = said(b.import_("raw", out)) if title.startswith("ok") else said(b.run("import", "--format", "raw", out, ok=False))
+        result = said(into(b, "raw", out)) if title.startswith("ok") else said(b.run("import", "--format", "raw", out, ok=False))
         print(f"{title}: said:", result.replace(str(work), "."))
         print("   there now:", [(n["title"], n["body"][:60], "in the trash" if n["deleted_time"] else "") for n in b.rows("notes")], [(f["title"], bool(f["deleted_time"])) for f in b.rows("folders")])
     A, B, F = "a" * 32, "b" * 32, "f" * 32
@@ -228,26 +240,11 @@ if part("6: files that go wrong"):
         (out / f"{new_id(k)}.md").write_bytes(item(t, "body of " + k, id=new_id(k), parent_id=F, updated_time=NOW, type_=NOTE))
     (out / f"{F}.md").write_bytes(item("C:\\new", "", id=F, updated_time=NOW, type_=2))
     b = Profile(work / "b")
-    b.import_("raw", out)
+    into(b, "raw", out)
     got = {n["body"]: n["title"] for n in b.rows("notes")}
     for k, t in names.items():
         print(f"  title with {k}: {'survives' if got.get('body of ' + k) == t else 'CHANGED'}: {t!r} -> {got.get('body of ' + k)!r}")
     print("  notebook title:", b.rows("folders")[0]["title"] == "C:\\new")
-
-if part("8: does every note arrive, ten times"):
-    out, _ = write("raw", pages, ROOT)
-    files = len(list(out.glob("*.md")))
-    for where in ("empty", "source"):
-        got = []
-        for _ in range(10):
-            b = Profile(work / "b") if where == "empty" else copy_of_source()
-            before = rows(b)
-            if where == "source":
-                b.run("mkbook", ROOT)
-            b.import_("raw", out, *([ROOT] if where == "source" else []))
-            after = rows(b)
-            got.append((len(after["notes"]) - len(before["notes"]), len(after["folders"]) - len(before["folders"])))
-        print(f"  {where}: {files} files hold {len(pages)} notes; new notes and notebooks each time: {got}", flush=True)
 
 if part("7: Joplin's front matter with an id"):
     p = dict(next(p for p in pages.values() if p["title"] == "link target"), body="written by kb")
@@ -257,9 +254,21 @@ if part("7: Joplin's front matter with an id"):
         b = Profile(work / "b") if where == "empty" else copy_of_source()
         before = rows(b)
         b.run("mkbook", ROOT)
-        print(f"{where}: said:", said(b.import_("md_frontmatter", out, ROOT)))
+        print(f"{where}: said:", said(into(b, "md_frontmatter", out, ROOT)))
         after = rows(b)
         harm(before, after)
         print("  new notes:", [(n["title"], n["body"][:80]) for i, n in after["notes"].items() if i not in before["notes"]])
         if where == "source":
             print("  the old note now:", after["notes"][p["joplin_id"]]["body"])
+
+if part("8: does every note arrive"):
+    plain = {f"{k:03}.md": {"title": f"n{k}", "notebook": ["One"], "body": "text", "created": 1600000000000 + k * 1001, "updated": 1600000000000} for k in range(66)}
+    out = fresh("out with a space")
+    write_raw(plain, out, ROOT)
+    for name in ("into-empty.txt", "into-used.txt", None):
+        got = Counter()
+        for _ in range(int(os.environ.get("TIMES", 10))):
+            b = Profile(work / "b")
+            b.run("batch", out / name) if name else b.run("import", "--format", "raw", out)
+            got[len(b.rows("notes"))] += 1
+        print(f"  {name or 'import alone'}: notes that arrived of 66, and how often: {dict(got)}; notebooks: {sorted(f['title'] for f in b.rows('folders'))}", flush=True)
