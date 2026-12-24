@@ -519,15 +519,16 @@ impl Store {
         };
         let j: Journal = serde_json::from_slice(&text).map_err(|e| wrong(format!("{}: {e}", path.display())))?;
         // A git that died with us may have left its lock on the branch. It is ours if it holds our commit.
+        let mut locks = vec![self.repo.dir.join("HEAD.lock")];
         if let Some(branch) = git::ask(&self.repo.top, &["symbolic-ref", "-q", "HEAD"])? {
             let lock = self.repo.common.join(format!("{branch}.lock"));
             if fs::read_to_string(&lock).is_ok_and(|id| id.trim() == j.commit) {
                 fs::remove_file(&lock).ok();
             }
+            locks.push(lock);
         }
-        let lock = self.repo.dir.join("HEAD.lock");
-        if lock.exists() {
-            // It is empty, so nobody can prove whose it is.
+        for lock in locks.iter().filter(|l| l.exists()) {
+            // git had made it and not filled it yet, so nobody can prove whose it is.
             out::say(Tone::Note, &format!("{} is there. If no git is running, a killed one left it, and you may delete it", lock.display()));
         }
         let landed = git::ask(&self.repo.top, &["merge-base", "--is-ancestor", &j.commit, "HEAD"])?.is_some();

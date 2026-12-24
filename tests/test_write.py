@@ -36,8 +36,11 @@ class Base:
         more = {"KB_PAUSE": f"{pause}={flag}"} if pause else {}
         p = subprocess.Popen([KB, *map(str, args), "--json"], cwd=self.root, env={**self.kb.env, **more, **(env or {})}, stdin=subprocess.PIPE,
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=group)
-        p.stdin.write(body.encode() if isinstance(body, str) else body)
-        p.stdin.close()
+        try:
+            p.stdin.write(body.encode() if isinstance(body, str) else body)
+            p.stdin.close()
+        except BrokenPipeError:
+            pass  # a call that is refused at once ends before it reads the page
         p.stdin = None
         if pause:
             wait_for(flag, p)
@@ -224,12 +227,27 @@ def test_killed_at_any_moment_with_its_git(w):
             pass
         p.communicate()
         err = w.run("write", "w/a.md", "--read", "0" * 40, "--log", "- x", code=3)  # refused, and repairs first
-        if (w.dir / "HEAD.lock").exists():  # ADR-002: git was killed too and left it empty, so it is named and a person deletes it
-            assert "HEAD.lock" in err and (w.dir / "HEAD.lock").read_bytes() == b""
-            (w.dir / "HEAD.lock").unlink()
+        for lock in (w.dir / "HEAD.lock", w.dir / "refs/heads/main.lock"):
+            if lock.exists():  # ADR-002: git was killed too and left it empty, so it is named and a person deletes it
+                assert str(lock) in err and lock.read_bytes() == b""
+                lock.unlink()
         seen.add(w.landed(**what))
         w.sound()
     assert seen <= {"all", "none"}
+
+
+@rule
+@pytest.mark.parametrize("name", ["HEAD.lock", "refs/heads/main.lock"])
+def test_an_empty_lock_of_a_killed_git_is_named_and_not_deleted(w, name):
+    """The check above meets this moment by chance only, so here it is made by hand."""
+    w.kill(*NEW, at="before the branch moves")
+    put(w.dir / name, "")
+    err = w.run("write", "w/a.md", "--read", w.version("a.md"), "--log", "- x", code=3)
+    assert str(w.dir / name) in err and "you may delete it" in err and (w.dir / name).exists() and w.commits() == 1
+    (w.dir / name).unlink()
+    w.run(*NEW)
+    assert w.landed() == "all"
+    w.sound()
 
 
 @live
