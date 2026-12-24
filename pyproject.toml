@@ -10,7 +10,7 @@ package = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q --strict-markers -p tests.sources --basetemp=tmp/pytest"
+addopts = "-q --strict-markers -p tests.sources"
 cache_dir = "tmp/pytest-cache"
 markers = [
   "live: the expected answer comes from a real program that runs beside kb",
