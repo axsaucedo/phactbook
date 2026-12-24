@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 import harbor as joplin
+from joplin_ref import CLIENT
 from refs import REPO, Box
 
 SOURCES = {"live": "a real program runs beside kb", "recorded": "recorded real data", "spec": "a published text", "rule": "only our own rule"}
@@ -46,6 +47,8 @@ def box(tmp_path):
 @pytest.fixture(scope="session")
 def harbor(tmp_path_factory):
     """One running Joplin for all checks, since a start costs seconds. A check makes notes of its own in it, under names of its own."""
+    if not CLIENT.exists():
+        pytest.skip(f"not run: the reference {CLIENT} is not here")
     h = joplin.Harbor(Path(tmp_path_factory.mktemp("harbor")).resolve() / "live")
     with h.server():
         joplin.fill(h)
