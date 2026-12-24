@@ -251,21 +251,17 @@ fn remove(a: &Args) -> Res<i32> {
 }
 
 /// Runs a command over several bases. One that cannot be read is named and the others still count, but the exit code is 2.
-pub fn over(bases: &[String], mut each: impl FnMut(base::Base) -> Res<()>) -> Res<Option<i32>> {
+pub fn over(bases: &[String], mut each: impl FnMut(base::Base) -> Res<()>) -> Res<i32> {
     let world = World::new()?;
     let places = world.chosen(bases)?;
     if places.is_empty() {
         out::say(Tone::Note, "no base is registered. 'kb add PATH' registers one");
     }
-    let mut failed = 0;
-    for place in &places {
-        if let Err(f) = world.load(place).and_then(&mut each) {
-            out::say(Tone::Error, &f.message);
-            failed += 1;
-        }
-    }
+    let mut failed: Vec<Fail> = places.iter().filter_map(|p| world.load(p).and_then(&mut each).err()).collect();
     // With nothing read at all there is no answer, and standard output stays empty.
-    Ok(if failed > 0 && failed == places.len() { None } else { Some(if failed > 0 { 2 } else { 0 }) })
+    let last = if failed.len() == places.len() { failed.pop() } else { None };
+    failed.iter().for_each(|f| out::say(Tone::Error, &f.message));
+    last.map_or(Ok(if failed.is_empty() { 0 } else { 2 }), |f| Err(Fail { code: 2, ..f }))
 }
 
 fn list_pages(a: &Args) -> Res<i32> {
@@ -274,10 +270,8 @@ fn list_pages(a: &Args) -> Res<i32> {
         rows.extend(b.read_all().iter().map(|p| p.row(&b)));
         Ok(())
     })?;
-    if code.is_some() {
-        out::pages(&rows, a.json, a.has("--all"));
-    }
-    Ok(code.unwrap_or(2))
+    out::pages(&rows, a.json, a.has("--all"));
+    Ok(code)
 }
 
 fn show(a: &Args) -> Res<i32> {
@@ -292,7 +286,6 @@ fn run_check(a: &Args) -> Res<i32> {
         done.push((b.name.clone(), b.pages.len(), check::check(&b)?));
         Ok(())
     })?;
-    let Some(code) = code else { return Ok(2) };
     out::findings(&done, a.json);
     let error = done.iter().any(|(_, _, f)| f.iter().any(|f| f.severity == "error"));
     Ok(if code == 0 && error { 1 } else { code })

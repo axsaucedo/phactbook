@@ -47,7 +47,6 @@ pub fn find(a: &Args) -> Res<i32> {
         }
         Ok(())
     })?;
-    let Some(code) = code else { return Ok(2) };
     found.sort_by_key(|f| !f.named);
     out::found(&found, a);
     Ok(if unread { 2 } else { code.max(found.is_empty() as i32) })

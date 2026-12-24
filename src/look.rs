@@ -157,18 +157,21 @@ impl Screen {
         self.row += x.div_ceil(self.width).max(1);
     }
 
-    /// One line, cut to the window.
-    pub fn line(&mut self, cells: &[Cell]) {
+    /// The cells cut to the window, and the room that is left.
+    fn fit(&self, cells: &[Cell]) -> (Vec<Cell>, usize) {
         let mut left = if self.terminal { self.width } else { usize::MAX };
         let mut fitted = vec![];
-        for c in cells {
-            if left == 0 {
-                break;
+        for c in cells.iter().filter(|c| !c.text.is_empty()) {
+            if left > 0 {
+                fitted.push(c.cut(left));
+                left = left.saturating_sub(c.text.width());
             }
-            fitted.push(c.cut(left));
-            left = left.saturating_sub(c.text.width());
         }
-        self.paint(&fitted, None);
+        (fitted, left)
+    }
+
+    pub fn line(&mut self, cells: &[Cell]) {
+        self.paint(&self.fit(cells).0, None);
     }
 
     /// Prose, broken between words.
@@ -205,12 +208,7 @@ impl Screen {
         if !self.terminal {
             return self.paint(&all, None);
         }
-        let (mut left, mut fitted) = (self.width, vec![]);
-        for c in all {
-            let c = c.cut(left);
-            left -= c.text.width().min(left);
-            fitted.push(c);
-        }
+        let (mut fitted, left) = self.fit(&all);
         fitted.push(plain(" ".repeat(left)));
         let ground = if self.neon { NEON_DEEP } else { GROUND };
         self.paint(&fitted, Some(ground).filter(|_| self.color));
