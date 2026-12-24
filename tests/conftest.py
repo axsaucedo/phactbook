@@ -1,10 +1,14 @@
-import json, os, subprocess
+import json, os, shutil, subprocess
+from collections import defaultdict
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 KB = ROOT / "target/release/kb"
+# The two real bases of the owner that the run may read, and never write.
+WIKI = Path(".github/adrs/001-software-factories/research")
+PHACTORY = Path("kb")
 
 
 class Kb:
@@ -50,6 +54,25 @@ class Kb:
     def commit(self, root, message="x"):
         self.git(root, "add", "-A")
         self.git(root, "commit", "-qm", message)
+
+
+def need(there, what):
+    """Ends the check when its reference is not there. sources.py counts that as not run, and never as passed."""
+    if not there:
+        pytest.skip(f"{what} is not here")
+
+
+def lychee(base, *more):
+    """The lines of the broken links on each page, by lychee. Its config, ignore files and hidden folders play no part."""
+    need(shutil.which("lychee"), "lychee")
+    base = Path(base)
+    r = subprocess.run(["lychee", "--offline", "-n", "-T", "2", "--format", "json", "-vv", "--no-ignore", "--hidden", "--root-dir", base, *more, base],
+                       capture_output=True, text=True, timeout=300)
+    assert r.stdout.lstrip().startswith("{"), r.stderr[:2000]
+    out = defaultdict(list)
+    for page, hits in json.loads(r.stdout)["error_map"].items():
+        out[str(Path(page).relative_to(base))] = sorted(h["span"]["line"] for h in hits)
+    return out
 
 
 def put(path, text):
