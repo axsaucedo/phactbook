@@ -1,0 +1,15 @@
+[package]
+name = "crossterm-alone"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+crossterm = "0.29"
+unicode-segmentation = "1"
+unicode-width = "0.2"
+
+[profile.release]
+strip = true
+
+[workspace]
