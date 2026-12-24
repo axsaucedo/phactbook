@@ -56,10 +56,22 @@ def trip(harbor, tmp_path_factory):
     t.notes.box.commit(t.notes.at, "ours")
     put(t.notes.at / "secret.md", "FOREIGN and ignored\n")
     edit(t.notes.at / t.path["code"], "Run this:", "Run that:")  # On disk, and not committed yet.
+    # Pages that moved here lie in the notebooks that their folders name now. One was renamed only, and keeps its notebook with the exact name.
+    t.moved = {}
+    for k, to, book in (("groceries", "mine/ours here/list.md", ["mine", "ours here"]), ("hindi", "trip.md", []), ("slash book", "a-b-c/slash.md", ["a/b: C++"])):
+        (t.notes.at / to).parent.mkdir(parents=True, exist_ok=True)
+        (t.notes.at / t.path[k]).rename(t.notes.at / to)
+        t.path[k], t.moved[to] = to, book
+    put(t.notes.at / "top.md", "# At the top\n")
+    # Joplin's version beside a page, as an import leaves it after a change on both sides.
+    other = (t.notes.at / t.path["table"]).read_bytes().replace(b"joplin_id:", b"joplin_version_of:")
+    put(t.notes.at / "work/tide-table.joplin-0a1b2c3d.md", other)
+    for k in ("yes", "cafe 1"):
+        edit(t.notes.at / t.path[k], "\njoplin_id", "\nmood: calm\njoplin_id")
     before = tree(t.notes.at)
     t.said = box.json("export", "notes", t.out.name, cwd=box.root)
     assert tree(t.notes.at) == before, "an export only reads the base"
-    t.pages = [Page(f, d) for f, d in t.notes.files().items() if f.endswith(".md") and f != "secret.md"]
+    t.pages = [Page(f, d) for f, d in t.notes.files().items() if f.endswith(".md") and f != "secret.md" and ".joplin-" not in f]
     return t
 
 
@@ -70,7 +82,7 @@ def expected(trip, harbor):
     for p in trip.pages:
         if p.id:
             f = p.fields()
-            want[f["title"], f["created"]] = {**f, "body": LINK.sub(lambda m: f":/{title.get(m[1], '?')}", f["body"])}
+            want[f["title"], f["created"]] = {**f, "notebook": trip.moved.get(p.path, f["notebook"]), "body": LINK.sub(lambda m: f":/{title.get(m[1], '?')}", f["body"])}
     return want
 
 
@@ -97,7 +109,7 @@ def compare(trip, harbor, profile, new, flat=False):
     wrong = {k[0][:40]: (name, v, got[k][name]) for k, w in want.items() for name, v in w.items() if (not flat or name != "notebook") and k in got and got[k][name] != v}
     assert not wrong and set(want) <= set(got), (wrong, set(want) - set(got))
     # The pages that never were in Joplin.
-    assert set(own) == {"Trade winds", "Ask: who has the key?"}
+    assert set(own) == {"Trade winds", "Ask: who has the key?", "At the top"}
     thought = own["Ask: who has the key?"]
     assert (thought["body"], thought["created"], thought["updated"]) == ("Ask: who has the key?\nToday.", ms("2026-12-20T07:08:09.123Z"), ms("2026-12-21T07:08:09.456Z"))
     body = own["Trade winds"]["body"]
@@ -105,7 +117,7 @@ def compare(trip, harbor, profile, new, flat=False):
     assert f"[the pump](:/{pump}#top), [again](:/{pump}) and [the web](https://example.invalid/work/restart-the-pump.md)" in body, "links lead to the notes that the pages became"
     assert body.startswith("# Trade winds\n") and "[no link](../work/restart-the-pump.md)" in body, "code is no link"
     if not flat:
-        assert own["Trade winds"]["notebook"] == thought["notebook"] == ["winds"]
+        assert own["Trade winds"]["notebook"] == thought["notebook"] == ["winds"] and own["At the top"]["notebook"] == []
     return root
 
 
@@ -131,6 +143,24 @@ def test_into_an_empty_profile_and_home_again(box, harbor, trip):
     # kb knows its own notes and leaves them out.
     got = Notes(box).take(p)
     assert got.each() == {"from_kb": n} and not got.reports
+
+
+@pytest.mark.live
+def test_a_profile_that_was_filled_from_kb_comes_in_when_asked(box, harbor, trip):
+    """He went back to Joplin, works there, and leaves it once more. That profile is the only copy now."""
+    p, notes = Profile(box.root / "tmp/p"), Notes(box)
+    into(p, batch(trip.out, used=False))
+    n = len(trip.pages)
+    got = notes.take(p, "--with-exported")
+    folders, now = rows(p, "folders"), rows(p)
+    assert got.each() == {"new": n} and {i: x.fields() for i, x in notes.pages().items()} == {i: fields(r, folders) for i, r in now.items()}
+    one = next(i for i, r in now.items() if r["title"] == "Restart the pump")
+    sql(p, ("update notes set body='changed there' where id=?", (one,)))
+    files, head = notes.files(), notes.head()
+    plain = notes.take(p)
+    assert plain.each() == {"from_kb": n} and plain.commit is None and not plain.reports and "gone" not in plain.counts, "not asked for, but still in Joplin"
+    assert notes.files() == files and notes.head() == head
+    assert notes.take(p, "--with-exported").each() == {"changed": 1, "same": n - 1} and notes.pages()[one].body == "changed there"
 
 
 @pytest.mark.live
@@ -198,13 +228,20 @@ def test_what_does_not_survive_is_said(box, harbor, trip):
     p = copy(harbor.still, box.root / "tmp/p")
     sql(p, ("update notes set title=? where id=?", ("one\\\ntwo", harbor.ids["code"])))
     notes.take(p)
+    assert len([r for r in reports if "mood" in str(r)]) == 1, "a key that Joplin has no place for is named once"
     path = notes.pages()[harbor.ids["code"]].path
     assert notes.pages()[harbor.ids["code"]].fields()["title"] == "one\\\ntwo"
     out = box.kb("export", "notes", box.root / "out")
     assert path in out
     for used in (False, True):
         assert str(batch(box.root / "out", used)) in out, "the command to type"
-    assert str(len(notes.pages())) in out, "and the number to compare"
+    book = re.search(r'mkbook "(.+)"', batch(box.root / "out", True).read_text())[1]
+    assert str(len(notes.pages())) in out and book in out, "and the number to compare, with the notebook that Joplin's status gives it for"
+    # Wikilinks stay as they are written, and that is said once.
+    box.add(box.base("wiki", {"a.md": "# A\n\n[[b]] and [[b|again]]\n", "b.md": "# B\n\n[[a]]\n"}, 'links = "wiki"\n'))
+    said = box.json("export", "wiki", box.root / "wikiout")
+    assert len([r for r in said["reports"] if "wiki" in str(r).lower().replace("wiki/", "")]) == 1
+    assert any("\n\n[[b]] and [[b|again]]\n" in f.read_text() for f in (box.root / "wikiout").glob("*.md"))
 
 
 @pytest.mark.rule
@@ -220,6 +257,6 @@ def test_folders_that_take_no_export(box, trip):
     call("notes", root / 'a "good" name', code=3)
     call("notes", root / "two\nlines", code=3)
     call("notes", trip.notes.at / "out", code=3)
-    for args in (["notes"], [], ["nobody", root / "x"], ["notes", root / "x", "more"], ["notes", root / "x", "--everything"], ["notes", ""]):
+    for args in (["notes"], [], ["nobody", root / "x"], ["notes", root / "x", "more"], ["notes", root / "x", "--everything"], ["notes", ""], ["notes", root / "no such/x"]):
         call(*args, code=2)
     assert (tree(root), tree(trip.notes.at)) == before, "nothing is left of a refused export"
