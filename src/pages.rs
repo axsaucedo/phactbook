@@ -116,6 +116,8 @@ pub struct Page {
     pub links: Vec<Link>,
     pub blocks: Vec<Block>,
     joplin_id: Option<String>,
+    /// A date of the front matter, for the order of a list and to be shown.
+    pub updated: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -253,7 +255,8 @@ impl Page {
         let heading = Some(one_line(&heading)).filter(|h| !h.is_empty());
         let name = path.rsplit('/').next().unwrap_or(path);
         let title = field(&front, "title").or(heading).unwrap_or_else(|| name.strip_suffix(".md").unwrap_or(name).to_string());
-        Page { path: path.into(), title, raw, unread: None, links, blocks: b.all, joplin_id: field(&front, "joplin_id") }
+        let updated = field(&front, "updated").filter(|d| d.starts_with(|c: char| c.is_ascii_digit()));
+        Page { path: path.into(), title, raw, unread: None, links, blocks: b.all, joplin_id: field(&front, "joplin_id"), updated }
     }
 
     pub fn row(&self, base: &Base) -> Row {

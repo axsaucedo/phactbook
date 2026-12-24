@@ -87,7 +87,7 @@ fn read_toml<T: serde::de::DeserializeOwned>(path: &Path) -> Res<Option<T>> {
 }
 
 impl Config {
-    fn path() -> Res<PathBuf> {
+    pub fn path() -> Res<PathBuf> {
         let named = std::env::var_os("KB_CONFIG").filter(|v| !v.is_empty());
         let path = named.map_or_else(|| expand("~/.config/kb/config.toml"), PathBuf::from);
         std::path::absolute(&path).map_err(|e| wrong(format!("{}: {e}", path.display())))
