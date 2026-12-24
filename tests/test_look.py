@@ -16,7 +16,7 @@ NEON, DEEP = (184, 44, 255), (55, 13, 77)
 TURN = [(168, 112, 255), (0, 176, 255), (255, 94, 135)]
 AMBER, GREEN, RED = (251, 183, 41), (41, 201, 121), (255, 92, 92)
 CODE = re.compile(r"\x1b\[([0-9;]*)m")
-CALLS = [["bases"], ["pages"], ["show", "sea/index"], ["find", "tide", "moon"], ["check"], ["add", "."], ["help"], ["help", "add"]]
+CALLS = [["bases"], ["pages"], ["show", "sea/index"], ["find", "tide", "moon"], ["check"], ["add", "."], ["help"], ["help", "add"], ["skill"]]
 
 
 def screen(kb, *args, cols=80, env=None, at=None, errors=False):

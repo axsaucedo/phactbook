@@ -55,6 +55,15 @@ pub fn help(command: Option<&Command>, as_json: bool) {
     if as_json { json(&s.out) } else { put(&s.out) }
 }
 
+pub fn text(text: &str, as_json: bool) {
+    if as_json {
+        return json(&text);
+    }
+    let mut s = screen();
+    s.text(text);
+    put(&s.out);
+}
+
 #[derive(Serialize)]
 pub struct BaseRow {
     pub name: String,

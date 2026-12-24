@@ -37,6 +37,8 @@ pub struct Command {
     pub help: &'static str,
     /// Name, placeholder of the value or nothing, help.
     pub options: &'static [(&'static str, &'static str, &'static str)],
+    /// The fields of its JSON, for the skill.
+    pub json: &'static str,
     run: fn(&Args) -> Res<i32>,
 }
 
@@ -49,7 +51,7 @@ impl Command {
 pub const CODES: &str =
     "Exit codes: 0 done, 1 a finding that is an error or a search without a result, 2 a wrong call or an error, 3 refused and nothing changed.";
 
-/// Every command with its help. The help is printed from here.
+/// Every command with its help. The help and the skill are printed from here.
 pub const COMMANDS: &[Command] = &[
     Command {
         name: "add",
@@ -62,25 +64,52 @@ pub const COMMANDS: &[Command] = &[
             ("--name", "NAME", "the name of the base, else that of its folder"),
             ("--notes", "", "make it the base for quick notes"),
         ],
+        json: "`name`, `path`, `rules` (what kb.toml holds or would hold), `counts` (what is behind them), `accepted`",
         run: add::add,
     },
-    Command { name: "remove", args: "NAME", words: (1, 1), help: "forget a base, and leave its folder alone", options: &[], run: remove },
-    Command { name: "bases", args: "", words: (0, 0), help: "list the registered bases", options: &[], run: bases },
+    Command {
+        name: "remove",
+        args: "NAME",
+        words: (1, 1),
+        help: "forget a base, and leave its folder alone",
+        options: &[],
+        json: "`name`, `path`",
+        run: remove,
+    },
+    Command {
+        name: "bases",
+        args: "",
+        words: (0, 0),
+        help: "list the registered bases",
+        options: &[],
+        json: "a list of `name`, `path`, `own` (whether kb may write there), `notes`, `rules`",
+        run: bases,
+    },
     Command {
         name: "pages",
         args: "[BASE]",
         words: (0, 1),
         help: "list the pages of a base, or of all, with their titles",
         options: &[("--all", "", "also the pages in archive/")],
+        json: "a list of `page` (the id that every command takes), `base`, `path`, `title`, `archived`. Archived pages are in it",
         run: list_pages,
     },
-    Command { name: "show", args: "PAGE", words: (1, 1), help: "a page with its version, its links and its backlinks", options: &[], run: show },
+    Command {
+        name: "show",
+        args: "PAGE",
+        words: (1, 1),
+        help: "a page with its version, its links and its backlinks",
+        options: &[],
+        json: "`page`, `base`, `path`, `title`, `archived`, `text`, `version`, `links` (`target` as written, `page` or null, `line`), `backlinks` (`page`, `line`)",
+        run: show,
+    },
     Command {
         name: "check",
         args: "[BASE...]",
         words: (0, usize::MAX),
         help: "what breaks the rules of a base, or of all: exit 1 on a broken link or a rewritten log",
         options: &[],
+        json: "a list of `base`, `file`, `line`, `rule`, `severity` (error or note), `message`",
         run: run_check,
     },
     Command {
@@ -89,9 +118,11 @@ pub const COMMANDS: &[Command] = &[
         words: (1, usize::MAX),
         help: "the pages that hold every word, in any letter case. A quoted phrase is one word",
         options: &[("--base", "BASE", "search one base and not all, also -b")],
+        json: "a list of `page`, `base`, `path`, `title`, `archived`, `matches` (`line`, `text`: the first line for each word)",
         run: find::find,
     },
-    Command { name: "help", args: "[COMMAND]", words: (0, 1), help: "this list, or one command", options: &[], run: help },
+    Command { name: "skill", args: "", words: (0, 0), help: "the skill that teaches an agent all this", options: &[], json: "one text", run: skill },
+    Command { name: "help", args: "[COMMAND]", words: (0, 1), help: "this list, or one command", options: &[], json: "one text", run: help },
 ];
 
 pub struct Args {
@@ -175,6 +206,19 @@ fn main() {
 
 fn help(a: &Args) -> Res<i32> {
     out::help(a.words.first().map(|w| command(w)).transpose()?, a.json);
+    Ok(0)
+}
+
+fn skill(a: &Args) -> Res<i32> {
+    let mut text = include_str!("skill.md").to_string();
+    for c in COMMANDS {
+        text.push_str(&format!("\n### {}\n\n{}.\n", c.call(), c.help));
+        for (name, value, what) in c.options {
+            text.push_str(&format!("- `{}`: {what}\n", format!("{name} {value}").trim_end()));
+        }
+        text.push_str(&format!("- JSON: {}\n", c.json));
+    }
+    out::text(&text.replace("CODES", CODES), a.json);
     Ok(0)
 }
 
