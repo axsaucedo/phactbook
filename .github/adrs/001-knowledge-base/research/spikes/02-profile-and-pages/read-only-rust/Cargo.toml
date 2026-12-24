@@ -1,0 +1,9 @@
+[package]
+name = "read-only"
+version = "0.0.0"
+edition = "2021"
+
+[dependencies]
+rusqlite = { version = "0.44", features = ["bundled"] }
+
+[workspace]
