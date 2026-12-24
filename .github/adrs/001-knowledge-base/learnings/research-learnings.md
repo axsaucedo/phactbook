@@ -15,3 +15,7 @@
 - 2026-12-24. A git child outlives its killed parent and can still land the commit. The lock file goes to every child as its stdin, so the lock is held until that child ends.
 - 2026-12-24. After the branch moves, git's old staging area would undo the write at the next plain commit. `index.lock` is held across the move.
 - 2026-12-24. A log without a final newline makes `git log --numstat` count the next append as one removed line.
+- 2026-12-24. The research page's rule "any removed line is a finding" does not hold. numstat misses uncommitted edits, merges that drop a line, and files marked -diff, and it never forgives a repair. The log check is our own walk of the versions.
+- 2026-12-24. `rg -g '*.md'` and `rg -t` bring hidden files back, and rg reads standard input when it gets no path. The reference command is written down in spike 05.
+- 2026-12-24. Smart case loses pages: "Search" finds 123 wiki pages in any case and 14 as typed. Case never matters in kb.
+- 2026-12-24. rg leaves out a committed page that .gitignore names. git's list is right there, and the reference is wrong.
