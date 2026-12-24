@@ -58,7 +58,7 @@ def test_the_other_commands_on_imported_notes(box, harbor, still):
     notes = Notes(box)
     notes.take(still)
     pages = notes.pages()
-    listed = {p["path"]: p for p in box.json("pages", "notes", own_codes=True)}
+    listed = {p["path"]: p for p in box.json("pages", "notes")}
     assert set(listed) == {p.path for p in pages.values()}
     # A list shows a title on one line, and the file name for a note without a title. The page itself holds it to the letter.
     shown = {p.path: " ".join(harbor.raw["note"][i]["title"].split()) or p.path.split("/")[-1][:-3] for i, p in pages.items() if i != harbor.ids["blank line"]}
@@ -213,7 +213,7 @@ def test_profiles_that_are_none(box, still):
     con = sqlite3.connect(root / "other/database.sqlite")
     con.execute("create table songs (title)"), con.commit(), con.close()
     before = tree(root / "text", root / "none", root / "empty", root / "other", box.home)
-    for args in (["notes"], [], ["", "notes"], [still.data], *([root / p, "notes"] for p in ("missing", "empty", "none", "text", "other")), [still.data, "nobody"], [still.data, "notes", "more"],
+    for args in (["notes"], [], ["", "notes"], [still.data], *([root / p, "notes"] for p in ("missing", "empty", "none", "text", "other")), [still.data / "database.sqlite", "notes"], [still.data, "nobody"], [still.data, "notes", "more"],
                  [still.data, "notes", "--everything"]):
         notes.refused("import", *args, code=2)
     assert tree(root / "text", root / "none", root / "empty", root / "other", box.home) == before
