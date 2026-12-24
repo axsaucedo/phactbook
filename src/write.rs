@@ -520,6 +520,11 @@ impl Store {
                 fs::remove_file(&lock).ok();
             }
         }
+        let lock = self.repo.dir.join("HEAD.lock");
+        if lock.exists() {
+            // It is empty, so nobody can prove whose it is.
+            out::say(Tone::Note, &format!("{} is there. If no git is running, a killed one left it, and you may delete it", lock.display()));
+        }
         let landed = git::ask(&self.repo.top, &["merge-base", "--is-ancestor", &j.commit, "HEAD"])?.is_some();
         let names: Vec<String> = j.entries.iter().map(|e| format!("HEAD:{}", e.path)).collect();
         let now = git::blobs(&self.repo.top, &names, None)?;
