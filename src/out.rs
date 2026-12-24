@@ -1,9 +1,10 @@
 //! All that kb prints. Nothing else writes to standard output or standard error, so the look has one home.
 use crate::{
-    COMMANDS, Command,
+    Args, COMMANDS, Command,
     add::{Added, as_toml},
     base::{Entry, Rules},
     check::Finding,
+    find::Found,
     pages::{Row, Shown},
 };
 use serde::Serialize;
@@ -157,6 +158,18 @@ pub fn pages(rows: &[Row], as_json: bool, all: bool) {
     let mut out = table(&shown, "");
     if shown.len() < rows.len() {
         out.push_str(&format!("{} left out, --all shows them\n", many(rows.len() - shown.len(), "archived page")));
+    }
+    put(&out);
+}
+
+pub fn found(found: &[Found], a: &Args) {
+    if a.json {
+        return json(&found);
+    }
+    let mut out = String::new();
+    for f in found {
+        out.push_str(&format!("{}  {}\n", line(&f.row.page), line(&f.row.title)));
+        out.extend(f.matches.iter().map(|m| format!("  {}: {}\n", m.line, line(m.text.trim()))));
     }
     put(&out);
 }

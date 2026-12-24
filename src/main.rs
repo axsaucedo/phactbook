@@ -2,6 +2,7 @@
 mod add;
 mod base;
 mod check;
+mod find;
 mod git;
 mod log;
 mod out;
@@ -71,6 +72,14 @@ pub const COMMANDS: &[Command] = &[
         options: &[],
         run: run_check,
     },
+    Command {
+        name: "find",
+        args: "WORD...",
+        words: (1, usize::MAX),
+        help: "the pages that hold every word, in any letter case. A quoted phrase is one word",
+        options: &[("--base", "BASE", "search one base and not all, also -b")],
+        run: find::find,
+    },
     Command { name: "help", args: "[COMMAND]", words: (0, 1), help: "this list, or one command", options: &[], run: help },
 ];
 
@@ -89,19 +98,19 @@ impl Args {
     }
 }
 
-fn find(name: &str) -> Res<&'static Command> {
+fn command(name: &str) -> Res<&'static Command> {
     COMMANDS.iter().find(|c| c.name == name).ok_or_else(|| wrong(format!("there is no command {name}. 'kb help' lists them")))
 }
 
 fn run() -> Res<i32> {
     let mut args = Args { words: vec![], options: HashMap::new(), json: false };
-    let (mut command, mut wants_help, mut ended) = (None, false, false);
+    let (mut chosen, mut wants_help, mut ended) = (None, false, false);
     let mut given = std::env::args_os().skip(1).map(|a| a.into_string().map_err(|a| wrong(format!("{} is not UTF-8", a.display()))));
     while let Some(arg) = given.next() {
         let arg = arg?;
         if ended || !arg.starts_with('-') || arg == "-" {
-            match command {
-                None => command = Some(find(&arg)?),
+            match chosen {
+                None => chosen = Some(command(&arg)?),
                 Some(_) => args.words.push(arg),
             }
             continue;
@@ -113,7 +122,7 @@ fn run() -> Res<i32> {
             "--help" | "-h" if value.is_none() => wants_help = true,
             _ => {
                 let long = if name == "-b" { "--base" } else { name };
-                let known = command.and_then(|c| c.options.iter().find(|o| o.0 == long));
+                let known = chosen.and_then(|c| c.options.iter().find(|o| o.0 == long));
                 let (key, placeholder, _) = known.ok_or_else(|| wrong(format!("unknown option {name}")))?;
                 let value = match (placeholder.is_empty(), value) {
                     (true, None) => String::new(),
@@ -128,7 +137,7 @@ fn run() -> Res<i32> {
             }
         }
     }
-    match command {
+    match chosen {
         Some(c) if wants_help => out::help(Some(c)),
         None if wants_help => out::help(None),
         // An agent must not hang in a full-screen program, and the browser is not built yet.
@@ -154,7 +163,7 @@ fn main() {
 }
 
 fn help(a: &Args) -> Res<i32> {
-    out::help(a.words.first().map(|w| find(w)).transpose()?);
+    out::help(a.words.first().map(|w| command(w)).transpose()?);
     Ok(0)
 }
 
@@ -187,9 +196,9 @@ fn remove(a: &Args) -> Res<i32> {
 }
 
 /// Runs a command over several bases. One that cannot be read is named and the others still count, but the exit code is 2.
-fn over(a: &Args, mut each: impl FnMut(base::Base) -> Res<()>) -> Res<Option<i32>> {
+pub fn over(bases: &[String], mut each: impl FnMut(base::Base) -> Res<()>) -> Res<Option<i32>> {
     let world = World::new()?;
-    let places = world.chosen(&a.words)?;
+    let places = world.chosen(bases)?;
     if places.is_empty() {
         out::say("no base is registered. 'kb add PATH' registers one");
     }
@@ -206,7 +215,7 @@ fn over(a: &Args, mut each: impl FnMut(base::Base) -> Res<()>) -> Res<Option<i32
 
 fn list_pages(a: &Args) -> Res<i32> {
     let mut rows = vec![];
-    let code = over(a, |b| {
+    let code = over(&a.words, |b| {
         rows.extend(b.read_all().iter().map(|p| p.row(&b)));
         Ok(())
     })?;
@@ -224,7 +233,7 @@ fn show(a: &Args) -> Res<i32> {
 
 fn run_check(a: &Args) -> Res<i32> {
     let mut done = vec![];
-    let code = over(a, |b| {
+    let code = over(&a.words, |b| {
         done.push((b.name.clone(), b.pages.len(), check::check(&b)?));
         Ok(())
     })?;
