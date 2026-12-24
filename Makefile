@@ -21,10 +21,10 @@ run: build ## run kb on throwaway settings in ./tmp, as make run ARGS="bases"
 	@HOME=$(CURDIR)/tmp/home KB_CONFIG=$(CURDIR)/tmp/config.toml target/release/kb $(ARGS)
 
 test: build ## run the checks against the built program
-	@$(PYTEST) tests
+	@$(PYTEST) --basetemp=tmp/pytest-test tests
 
 holdout: build ## run the checks that the builder never sees
-	@if [ -d holdout ]; then $(PYTEST) holdout; else echo "holdout/ is not here, so no holdout check ran"; fi
+	@if [ -d holdout ]; then $(PYTEST) --basetemp=tmp/pytest-holdout holdout; else echo "holdout/ is not here, so no holdout check ran"; fi
 
 lint: forbidden ## formatting, compiler warnings and the forbidden list
 	cargo fmt --check

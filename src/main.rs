@@ -2,12 +2,15 @@
 mod add;
 mod base;
 mod check;
+mod find;
 mod git;
 mod log;
+mod look;
 mod out;
 mod pages;
 
 use base::{Config, World};
+use look::Tone;
 use std::collections::HashMap;
 
 /// Why a command stops, with its exit code: 2 for a wrong call or an error, 3 for a refusal that changed nothing.
@@ -34,10 +37,21 @@ pub struct Command {
     pub help: &'static str,
     /// Name, placeholder of the value or nothing, help.
     pub options: &'static [(&'static str, &'static str, &'static str)],
+    /// The fields of its JSON, for the skill.
+    pub json: &'static str,
     run: fn(&Args) -> Res<i32>,
 }
 
-/// Every command with its help. The help is printed from here, and so is the skill later.
+impl Command {
+    pub fn call(&self) -> String {
+        format!("kb {} {}", self.name, self.args).trim_end().into()
+    }
+}
+
+pub const CODES: &str =
+    "Exit codes: 0 done, 1 a finding that is an error or a search without a result, 2 a wrong call or an error, 3 refused and nothing changed.";
+
+/// Every command with its help. The help and the skill are printed from here.
 pub const COMMANDS: &[Command] = &[
     Command {
         name: "add",
@@ -48,30 +62,67 @@ pub const COMMANDS: &[Command] = &[
             ("--accept", "", "take the proposed rules and keep them in the config"),
             ("--own", "", "with --accept: write them as kb.toml into the folder and commit it"),
             ("--name", "NAME", "the name of the base, else that of its folder"),
-            ("--notes", "", "make it the base that 'kb note' writes to"),
+            ("--notes", "", "make it the base for quick notes"),
         ],
+        json: "`name`, `path`, `rules` (what kb.toml holds or would hold), `counts` (what is behind them), `accepted`",
         run: add::add,
     },
-    Command { name: "remove", args: "NAME", words: (1, 1), help: "forget a base, and leave its folder alone", options: &[], run: remove },
-    Command { name: "bases", args: "", words: (0, 0), help: "list the registered bases", options: &[], run: bases },
+    Command {
+        name: "remove",
+        args: "NAME",
+        words: (1, 1),
+        help: "forget a base, and leave its folder alone",
+        options: &[],
+        json: "`name`, `path`",
+        run: remove,
+    },
+    Command {
+        name: "bases",
+        args: "",
+        words: (0, 0),
+        help: "list the registered bases",
+        options: &[],
+        json: "a list of `name`, `path`, `own` (whether kb may write there), `notes`, `rules`",
+        run: bases,
+    },
     Command {
         name: "pages",
         args: "[BASE]",
         words: (0, 1),
         help: "list the pages of a base, or of all, with their titles",
         options: &[("--all", "", "also the pages in archive/")],
+        json: "a list of `page` (the id that every command takes), `base`, `path`, `title`, `archived`. Archived pages are in it",
         run: list_pages,
     },
-    Command { name: "show", args: "PAGE", words: (1, 1), help: "a page with its version, its links and its backlinks", options: &[], run: show },
+    Command {
+        name: "show",
+        args: "PAGE",
+        words: (1, 1),
+        help: "a page with its version, its links and its backlinks",
+        options: &[],
+        json: "`page`, `base`, `path`, `title`, `archived`, `text`, `version`, `links` (`target` as written, `page` or null, `line`), `backlinks` (`page`, `line`)",
+        run: show,
+    },
     Command {
         name: "check",
         args: "[BASE...]",
         words: (0, usize::MAX),
         help: "what breaks the rules of a base, or of all: exit 1 on a broken link or a rewritten log",
         options: &[],
+        json: "a list of `base`, `file`, `line`, `rule`, `severity` (error or note), `message`",
         run: run_check,
     },
-    Command { name: "help", args: "[COMMAND]", words: (0, 1), help: "this list, or one command", options: &[], run: help },
+    Command {
+        name: "find",
+        args: "WORD...",
+        words: (1, usize::MAX),
+        help: "the pages that hold every word, in any letter case. A quoted phrase is one word",
+        options: &[("--base", "BASE", "search one base and not all, also -b")],
+        json: "a list of `page`, `base`, `path`, `title`, `archived`, `matches` (`line`, `text`: the first line for each word)",
+        run: find::find,
+    },
+    Command { name: "skill", args: "", words: (0, 0), help: "the skill that teaches an agent all this", options: &[], json: "one text", run: skill },
+    Command { name: "help", args: "[COMMAND]", words: (0, 1), help: "this list, or one command", options: &[], json: "one text", run: help },
 ];
 
 pub struct Args {
@@ -89,19 +140,19 @@ impl Args {
     }
 }
 
-fn find(name: &str) -> Res<&'static Command> {
+fn command(name: &str) -> Res<&'static Command> {
     COMMANDS.iter().find(|c| c.name == name).ok_or_else(|| wrong(format!("there is no command {name}. 'kb help' lists them")))
 }
 
 fn run() -> Res<i32> {
     let mut args = Args { words: vec![], options: HashMap::new(), json: false };
-    let (mut command, mut wants_help, mut ended) = (None, false, false);
+    let (mut chosen, mut wants_help, mut ended) = (None, false, false);
     let mut given = std::env::args_os().skip(1).map(|a| a.into_string().map_err(|a| wrong(format!("{} is not UTF-8", a.display()))));
     while let Some(arg) = given.next() {
         let arg = arg?;
         if ended || !arg.starts_with('-') || arg == "-" {
-            match command {
-                None => command = Some(find(&arg)?),
+            match chosen {
+                None => chosen = Some(command(&arg)?),
                 Some(_) => args.words.push(arg),
             }
             continue;
@@ -113,7 +164,7 @@ fn run() -> Res<i32> {
             "--help" | "-h" if value.is_none() => wants_help = true,
             _ => {
                 let long = if name == "-b" { "--base" } else { name };
-                let known = command.and_then(|c| c.options.iter().find(|o| o.0 == long));
+                let known = chosen.and_then(|c| c.options.iter().find(|o| o.0 == long));
                 let (key, placeholder, _) = known.ok_or_else(|| wrong(format!("unknown option {name}")))?;
                 let value = match (placeholder.is_empty(), value) {
                     (true, None) => String::new(),
@@ -128,17 +179,17 @@ fn run() -> Res<i32> {
             }
         }
     }
-    match command {
-        Some(c) if wants_help => out::help(Some(c)),
-        None if wants_help => out::help(None),
+    match chosen {
+        Some(c) if wants_help => out::help(Some(c), args.json),
+        None if wants_help => out::help(None, args.json),
         // An agent must not hang in a full-screen program, and the browser is not built yet.
         None if args.json => return Err(wrong("name a command. 'kb help' lists them")),
         None => {
-            out::help(None);
+            out::help(None, false);
             return Ok(2);
         }
         Some(c) if args.words.len() < c.words.0 || args.words.len() > c.words.1 => {
-            return Err(wrong(format!("the call is: kb {} {}", c.name, c.args)));
+            return Err(wrong(format!("the call is: {}", c.call())));
         }
         Some(c) => return (c.run)(&args),
     }
@@ -147,21 +198,34 @@ fn run() -> Res<i32> {
 
 fn main() {
     let code = run().unwrap_or_else(|f| {
-        out::say(&f.message);
+        out::say(Tone::Error, &f.message);
         f.code
     });
     std::process::exit(code);
 }
 
 fn help(a: &Args) -> Res<i32> {
-    out::help(a.words.first().map(|w| find(w)).transpose()?);
+    out::help(a.words.first().map(|w| command(w)).transpose()?, a.json);
+    Ok(0)
+}
+
+fn skill(a: &Args) -> Res<i32> {
+    let mut text = include_str!("skill.md").to_string();
+    for c in COMMANDS {
+        text.push_str(&format!("\n### {}\n\n{}.\n", c.call(), c.help));
+        for (name, value, what) in c.options {
+            text.push_str(&format!("- `{}`: {what}\n", format!("{name} {value}").trim_end()));
+        }
+        text.push_str(&format!("- JSON: {}\n", c.json));
+    }
+    out::text(&text.replace("CODES", CODES), a.json);
     Ok(0)
 }
 
 fn bases(a: &Args) -> Res<i32> {
     let mut rows = vec![];
     for e in Config::load()?.bases {
-        let rules = base::rules(&e.dir(), e.rules.as_ref()).map_err(|f| out::say(&format!("{}: {}", e.name, f.message))).ok();
+        let rules = base::rules(&e.dir(), e.rules.as_ref()).map_err(|f| out::say(Tone::Error, &format!("{}: {}", e.name, f.message))).ok();
         let (rules, own) = rules.map_or((None, false), |(r, own)| (Some(r), own));
         rows.push(out::BaseRow { path: e.dir().to_string_lossy().into(), name: e.name, own, notes: e.notes, rules });
     }
@@ -181,39 +245,33 @@ fn remove(a: &Args) -> Res<i32> {
         Ok(())
     })?;
     if let Some(e) = gone {
-        out::removed(&e, a.json);
+        out::removed(&e.name, &e.path, a.json);
     }
     Ok(0)
 }
 
 /// Runs a command over several bases. One that cannot be read is named and the others still count, but the exit code is 2.
-fn over(a: &Args, mut each: impl FnMut(base::Base) -> Res<()>) -> Res<Option<i32>> {
+pub fn over(bases: &[String], mut each: impl FnMut(base::Base) -> Res<()>) -> Res<i32> {
     let world = World::new()?;
-    let places = world.chosen(&a.words)?;
+    let places = world.chosen(bases)?;
     if places.is_empty() {
-        out::say("no base is registered. 'kb add PATH' registers one");
+        out::say(Tone::Note, "no base is registered. 'kb add PATH' registers one");
     }
-    let mut failed = 0;
-    for place in &places {
-        if let Err(f) = world.load(place).and_then(&mut each) {
-            out::say(&f.message);
-            failed += 1;
-        }
-    }
+    let mut failed: Vec<Fail> = places.iter().filter_map(|p| world.load(p).and_then(&mut each).err()).collect();
     // With nothing read at all there is no answer, and standard output stays empty.
-    Ok(if failed > 0 && failed == places.len() { None } else { Some(if failed > 0 { 2 } else { 0 }) })
+    let last = if failed.len() == places.len() { failed.pop() } else { None };
+    failed.iter().for_each(|f| out::say(Tone::Error, &f.message));
+    last.map_or(Ok(if failed.is_empty() { 0 } else { 2 }), |f| Err(Fail { code: 2, ..f }))
 }
 
 fn list_pages(a: &Args) -> Res<i32> {
     let mut rows = vec![];
-    let code = over(a, |b| {
+    let code = over(&a.words, |b| {
         rows.extend(b.read_all().iter().map(|p| p.row(&b)));
         Ok(())
     })?;
-    if code.is_some() {
-        out::pages(&rows, a.json, a.has("--all"));
-    }
-    Ok(code.unwrap_or(2))
+    out::pages(&rows, a.json, a.has("--all"));
+    Ok(code)
 }
 
 fn show(a: &Args) -> Res<i32> {
@@ -224,11 +282,10 @@ fn show(a: &Args) -> Res<i32> {
 
 fn run_check(a: &Args) -> Res<i32> {
     let mut done = vec![];
-    let code = over(a, |b| {
+    let code = over(&a.words, |b| {
         done.push((b.name.clone(), b.pages.len(), check::check(&b)?));
         Ok(())
     })?;
-    let Some(code) = code else { return Ok(2) };
     out::findings(&done, a.json);
     let error = done.iter().any(|(_, _, f)| f.iter().any(|f| f.severity == "error"));
     Ok(if code == 0 && error { 1 } else { code })
