@@ -6,7 +6,7 @@ import re, types
 
 import pytest
 
-from harbor import Notes, Page, fields, rows
+from harbor import Notes, Page, copy, fields, rows, sql
 from refs import Box, edit, put
 from settle import settle
 
@@ -187,3 +187,25 @@ def test_the_weeks_after(week, harbor):
     assert pages["J trashes"].path == week.was["J trashes"].path and pages["J trashes"].fields() == fields(now[h.ids["J trashes"]], folders) and not got.about(pages["J trashes"].path)
     assert not got.about("j-wipes") and got.each()["both"] == 2 and "uncommitted" not in got.counts
     assert notes.take(h).commit is None
+
+
+@pytest.mark.rule
+def test_a_page_that_somebody_copied(box, harbor, still):
+    """Two pages carry one id. The first by path is the note, and the other one is a person's, which nothing touches."""
+    notes = Notes(box)
+    notes.take(still)
+    path = {k: notes.pages()[harbor.ids[k]].path for k in ("code", "table")}
+    put(notes.at / "zz/copy.md", (notes.at / path["code"]).read_bytes() + b"more\n")  # After its original.
+    put(notes.at / "aa/copy.md", (notes.at / path["table"]).read_bytes())  # Before it.
+    box.commit(notes.at, "copies")
+    first, others = {"code": path["code"], "table": "aa/copy.md"}, ["zz/copy.md", path["table"]]
+    before = notes.files()
+    got = notes.take(still)
+    assert got.commit is None and notes.files() == before and all(got.about(o) for o in others)
+    p = copy(still, box.root / "tmp/p")
+    sql(p, *(("update notes set body='changed there' where id=?", (harbor.ids[k],)) for k in first))
+    got = notes.take(p)
+    after = notes.files()
+    assert got.each()["changed"] == 2 and "new" not in got.counts and "both" not in got.counts and all(got.about(o) for o in others)
+    assert {f for f in {*before, *after} if before.get(f) != after.get(f)} == set(first.values())
+    assert all(Page(f, after[f]).body == "changed there" for f in first.values())
