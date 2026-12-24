@@ -17,7 +17,7 @@ def run(*cmd, cwd=None):
 
 def lychee(base, *more):
     """{page: [(verdict, url, line)]}, and what was found on each page."""
-    r = subprocess.run(["lychee", "--offline", "-n", "--format", "json", "-vv", "--no-ignore", "--hidden", "--root-dir",
+    r = subprocess.run(["lychee", "--offline", "-n", "-T", "2", "--format", "json", "-vv", "--no-ignore", "--hidden", "--root-dir",
                         os.path.abspath(base), *more, "."], cwd=base, capture_output=True, text=True)
     if not r.stdout.strip().startswith("{"):
         sys.exit(r.stderr[:2000])
@@ -86,6 +86,8 @@ if sys.argv[1] == "made":
         if style == "markdown":
             tools["markdown-it"] = second(base)
             tools["lychee+anchors"] = lychee(base, "--include-fragments")
+        if style == "wikilink":
+            tools["lychee+md"] = lychee(base, *more, "--fallback-extensions", "md")
         right = collections.Counter()
         cases = [(k.split("/")[1], v) for k, v in expected.items() if k.startswith(style + "/")]
         print(f"\n## {style}: {len(cases)} cases", " ".join(more))

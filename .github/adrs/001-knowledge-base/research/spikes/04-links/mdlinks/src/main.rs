@@ -90,7 +90,8 @@ fn main() {
     walk(Path::new(&a[1]), "", &mut b.files, &mut b.dirs);
     let mut opts = Options::ENABLE_TABLES | Options::ENABLE_FOOTNOTES | Options::ENABLE_YAML_STYLE_METADATA_BLOCKS;
     if b.style == "wikilink" { opts |= Options::ENABLE_WIKILINKS; }
-    let pages: Vec<&String> = b.files.iter().filter(|f| f.to_lowercase().ends_with(".md")).collect();
+    // hidden files can be linked to, but are not pages: zk leaves its .zk/templates out too
+    let pages: Vec<&String> = b.files.iter().filter(|f| f.to_lowercase().ends_with(".md") && !f.split('/').any(|x| x.starts_with('.'))).collect();
     let (mut links, mut blocks): (Vec<Value>, Vec<Value>) = (vec![], vec![]);
     for page in &pages {
         let raw = fs::read(format!("{}/{page}", b.root)).unwrap();
@@ -135,7 +136,7 @@ fn main() {
                     if let Some(i) = stack.last() { let s = blocks[*i]["text"].as_str().unwrap().to_string() + &t; blocks[*i]["text"] = json!(s) }
                 }
                 Event::Code(t) => if let Some(i) = stack.last() { blocks[*i]["code"].as_array_mut().unwrap().push(json!(&*t)) },
-                Event::SoftBreak | Event::HardBreak | Event::End(TagEnd::TableCell) => if let Some(i) = stack.last() { let s = blocks[*i]["text"].as_str().unwrap().to_string() + " "; blocks[*i]["text"] = json!(s) },
+                Event::SoftBreak | Event::HardBreak | Event::Start(Tag::TableCell) => if let Some(i) = stack.last() { let s = blocks[*i]["text"].as_str().unwrap().to_string() + if matches!(e, Event::Start(_)) { "| " } else { " " }; blocks[*i]["text"] = json!(s) },
                 Event::End(TagEnd::Item | TagEnd::TableRow) => { stack.pop(); }
                 Event::End(TagEnd::Paragraph) => if opened.pop().unwrap() { stack.pop(); },
                 _ => {}
