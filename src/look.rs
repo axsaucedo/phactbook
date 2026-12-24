@@ -194,16 +194,7 @@ impl Screen {
     pub fn title(&mut self, cells: &[Cell]) {
         let mut all = vec![];
         for c in cells {
-            all.extend([
-                plain(if all.is_empty() && self.terminal {
-                    " "
-                } else if all.is_empty() {
-                    ""
-                } else {
-                    "  "
-                }),
-                c.clone(),
-            ]);
+            all.extend([plain(if all.is_empty() { "" } else { "  " }), c.clone()]);
         }
         if !self.terminal {
             return self.paint(&all, None);
