@@ -12,7 +12,7 @@ use std::{
     collections::{BTreeSet, HashMap},
     fs,
     path::{Path, PathBuf},
-    rc::Rc,
+    sync::Arc,
 };
 
 fn may_be_page(path: &str) -> bool {
@@ -312,13 +312,13 @@ impl Base {
     }
 
     /// The names in a folder, and whether each is a folder. The disk's own "does it exist" would say yes to the wrong case.
-    fn names(&self, dir: &Path) -> Rc<HashMap<String, bool>> {
+    fn names(&self, dir: &Path) -> Arc<HashMap<String, bool>> {
         if let Some(known) = self.folders.borrow().get(dir) {
             return known.clone();
         }
         let entries = fs::read_dir(dir).into_iter().flatten().flatten();
         let names = entries.filter_map(|e| Some((e.file_name().to_string_lossy().into_owned(), fs::metadata(e.path()).ok()?.is_dir())));
-        let names = Rc::new(names.collect::<HashMap<_, _>>());
+        let names = Arc::new(names.collect::<HashMap<_, _>>());
         self.folders.borrow_mut().insert(dir.into(), names.clone());
         names
     }

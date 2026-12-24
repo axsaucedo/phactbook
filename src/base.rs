@@ -6,7 +6,7 @@ use std::{
     collections::HashMap,
     fs, io,
     path::{Component, Path, PathBuf},
-    rc::Rc,
+    sync::Arc,
 };
 
 #[derive(Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
@@ -174,7 +174,7 @@ pub struct Base {
     pub repo: Option<Repo>,
     /// Paths inside the base, sorted.
     pub pages: Vec<String>,
-    pub folders: RefCell<HashMap<PathBuf, Rc<HashMap<String, bool>>>>,
+    pub folders: RefCell<HashMap<PathBuf, Arc<HashMap<String, bool>>>>,
     pub files: OnceCell<Vec<(String, String)>>,
     pub joplin: OnceCell<HashMap<String, String>>,
 }
