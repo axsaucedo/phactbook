@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+import harbor as joplin
 from refs import REPO, Box
 
 SOURCES = {"live": "a real program runs beside kb", "recorded": "recorded real data", "spec": "a published text", "rule": "only our own rule"}
@@ -40,3 +41,23 @@ def pytest_terminal_summary(terminalreporter):
 @pytest.fixture
 def box(tmp_path):
     return Box(Path(tmp_path).resolve())
+
+
+@pytest.fixture(scope="session")
+def harbor(tmp_path_factory):
+    """One running Joplin for all checks, since a start costs seconds. A check makes notes of its own in it, under names of its own."""
+    h = joplin.Harbor(Path(tmp_path_factory.mktemp("harbor")).resolve() / "live")
+    with h.server():
+        joplin.fill(h)
+        h.still = joplin.stopped(h, h.dir.parent / "still")
+        # The truth about the notes that are not left out: Joplin's own export of that copy.
+        h.raw = joplin.raw_export(joplin.copy(h.still, h.dir.parent / "exporter"), h.dir.parent / "raw")
+        yield h
+
+
+@pytest.fixture
+def still(harbor):
+    """The filled profile with no client running. No check changes it."""
+    before = joplin.stat(harbor.still.data)
+    yield harbor.still
+    assert joplin.stat(harbor.still.data) == before, "the profile is not the same to the byte"
