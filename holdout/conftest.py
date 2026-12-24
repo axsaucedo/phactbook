@@ -33,15 +33,33 @@ def pytest_terminal_summary(terminalreporter):
     count = collections.Counter()
     for state in ("passed", "failed", "error", "skipped"):
         for r in terminalreporter.stats.get(state, []):
-            count[dict(r.user_properties).get("source"), "not run" if state == "skipped" else state] += 1
+            # A whole file that did not run has no properties.
+            count[dict(getattr(r, "user_properties", ())).get("source", "file"), "not run" if state == "skipped" else state] += 1
     for s in SOURCES:
         said = ", ".join(f"{n} {state}" for (t, state), n in sorted(count.items(), key=str) if t == s)
         terminalreporter.write_line(f"{s:9} {said or 'none'}")
+    if lost := count["file", "not run"]:
+        terminalreporter.write_line(f"NOT RUN: {lost} whole files, with all their checks")
 
 
 @pytest.fixture
 def box(tmp_path):
     return Box(Path(tmp_path).resolve())
+
+
+@pytest.fixture
+def sit(box):
+    """Sit down at kb: sit("open", "sea/tides", cols=80). Every program started so is stopped at the end."""
+    from browse import Browser  # It needs pyte, and the checks of the other phases do not.
+    started = []
+
+    def start(*args, **how):
+        started.append(Browser(box, *args, **how))
+        return started[-1]
+
+    yield start
+    for t in started:
+        t.close()
 
 
 @pytest.fixture(scope="session")
