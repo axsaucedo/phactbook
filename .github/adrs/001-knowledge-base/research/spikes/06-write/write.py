@@ -97,18 +97,18 @@ class Repo:
         head, tail = os.path.split(self.path(name))
         return os.path.join(head, f".{tail}.kb-tmp")
 
-    def replace(self, name, data, kill="", new=False):
-        """Write beside the file and rename, so a reader never sees half a file."""
+    def replace(self, name, data, kill="", was=False):
+        """Write beside the file and rename, so a reader never sees half a file. False if the file is no longer was."""
         tmp = self.tmp(name)
         os.makedirs(os.path.dirname(tmp), exist_ok=True)
         with open(tmp, "wb") as f:
             f.write(data)
         point(kill)
-        if new:
-            os.link(tmp, self.path(name))  # fails if somebody made the file meanwhile
+        if was is not False and was != (read(self.path(name)) if os.path.lexists(self.path(name)) else None):
             os.unlink(tmp)
-        else:
-            os.rename(tmp, self.path(name))
+            return False
+        os.rename(tmp, self.path(name))
+        return True
 
     def save(self, journal):
         with open(self.kb + "/journal.tmp", "w") as f:
@@ -285,21 +285,23 @@ def finish(repo, j):
     for name in (page, INDEX, LOG):
         drop(repo.tmp(name))
 
+    held = read(repo.path(page)) if os.path.lexists(repo.path(page)) else None
     disk = repo.on_disk(page)
-    if disk == new_page:
-        pass
-    elif disk != old_page:
+    if disk == old_page != new_page:
+        if new_page is None:
+            os.unlink(repo.path(page))
+            disk = None
+        elif repo.replace(page, repo.git("cat-file", "--filters", f"{new}:{page}"), "page half written", was=held):
+            disk = new_page
+    if disk != new_page:
         say(f"report: {page} on disk was changed by somebody else and is left as it is; the write is in {new[:9]}")
-    elif new_page is None:
-        os.unlink(repo.path(page))
-    else:
-        repo.replace(page, repo.git("cat-file", "--filters", f"{new}:{page}"), "page half written", new=disk is None)
     point("page written")
 
     text = read(repo.path(INDEX))
-    if get_line(text, page) == was != line:
-        repo.replace(INDEX, set_line(text, page, line), "index half written")
-    elif get_line(text, page) != line:
+    while get_line(text, page) == was != line:
+        repo.replace(INDEX, set_line(text, page, line), "index half written", was=text)
+        text = read(repo.path(INDEX))
+    if get_line(text, page) != line:
         say(f"report: the index line of {page} on disk was changed by somebody else and is left as it is")
     point("index written")
 
@@ -333,12 +335,16 @@ def plumb_next(repo):
                     say(f"repaired: removed {name}.lock, which holds our commit")
                 else:
                     say(f"report: {lock} exists and is not provably ours (holds {text!r})")
-        if repo.git("merge-base", "--is-ancestor", j["new"], "HEAD", ok=(0, 1)) is not None:
-            finish(repo, j)
-            say(f"repaired: the write of {j['page']} had landed as {j['new'][:9]}, its files are now in place")
-        else:
+        if repo.git("merge-base", "--is-ancestor", j["new"], "HEAD", ok=(0, 1)) is None:
             abandon(repo)
             say(f"repaired: the write of {j['page']} had not landed, nothing of it is left")
+        elif repo.in_commit("HEAD", j["page"]) != repo.in_commit(j["new"], j["page"]):
+            # Only possible when somebody deleted our index.lock and committed from the old staging area.
+            abandon(repo)
+            say(f"report: the write of {j['page']} landed as {j['new'][:9]}, but a later commit took it out again")
+        else:
+            finish(repo, j)
+            say(f"repaired: the write of {j['page']} had landed as {j['new'][:9]}, its files are now in place")
     for name in os.listdir(repo.kb):
         if name not in ("lock", "journal"):
             os.unlink(f"{repo.kb}/{name}")

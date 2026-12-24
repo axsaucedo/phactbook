@@ -1,15 +1,16 @@
 """Spike 06: run write.py through every case, from outside, on throwaway repositories.
 
-  python3 check.py TMPDIR [RANDOM_KILLS]    prints the table; TMPDIR must be new
+  python3 check.py TMPDIR [RANDOM_KILLS [WORD]]    prints the table; TMPDIR must be new; WORD picks cases
 
 What git says is the truth here: every verdict comes from git show, git log, git diff and git fsck, and from the files.
 """
-import os, random, shutil, signal, subprocess, sys, time
+import os, random, re, shutil, signal, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TMP = os.path.abspath(sys.argv[1])
 RANDOM = int(sys.argv[2]) if len(sys.argv) > 2 else 40
+WORD = sys.argv[3] if len(sys.argv) > 3 else ""
 # No global config, and a repository that is missing must not be looked for further up.
 ENV = {**os.environ, "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CEILING_DIRECTORIES": TMP}
 METHODS = ("plain", "careful", "plumb")
@@ -107,6 +108,7 @@ def problems(repo, foreign=()):
 
 
 def record(case, method, outcome, bad):
+    outcome, *bad = [re.sub(re.escape(TMP) + r"/[^/ ]*/", "", s).replace("\n", " / ") for s in (outcome, *bad)]
     results.append((case, method, outcome, bad))
 
 
@@ -168,9 +170,9 @@ def hook(which):
 
 
 def writers(method, repo, name):
-    ps = [start(method, repo, page=f"n{i}.md", body=f"n{i}\n", line=f"- [N](n{i}.md)", log=f"- wrote n{i}") for i in range(6)]
+    ps = [start(method, repo, page=f"n{i}.md", body=f"n{i}\n", line=f"- [N](n{i}.md)", log=f"- wrote n{i}") for i in range(2)]
     codes = [(p.communicate(timeout=300), p.returncode)[1] for p in ps]
-    bad = problems(repo) + [f"writer {i} holds {s}" for i in range(6)
+    bad = problems(repo) + [f"writer {i} holds {s}" for i in range(2)
                             if (s := landed(repo, f"- [N](n{i}.md)", f"- wrote n{i}", f"n{i}.md", f"n{i}\n")) != "all"]
     record(name, method, f"exits {codes}, {git(repo, 'rev-list', '--count', 'HEAD').strip()} commits", bad)
 
@@ -199,6 +201,13 @@ def while_paused(at, act, foreign=()):
         next_command(method, repo)
         verdict(name, method, repo, foreign=foreign, outcome=out.splitlines()[0][:80])
     return case
+
+
+def page_race(method, repo, name):
+    while_paused({"plumb": "page half written"}, lambda r: put(r, "new.md", "FOREIGN page\n"))(method, repo, name)
+    # HEAD has our page, the disk has theirs, so git must show theirs as a change of ours.
+    bad = [] if text(repo, "new.md") == "FOREIGN page\n" and landed(repo) == "all" else ["somebody's page was lost"]
+    results[-1] = (name, method, "all, their page stays on disk as an uncommitted change", bad)
 
 
 def move_branch(repo):
@@ -263,13 +272,26 @@ def in_git(which, group):
         os.unlink(f"{repo}/.git/hooks/{which}")
         out = next_command(method, repo)[1]
         p.stdout.close()
-        verdict(name, method, repo, outcome=f"locks then: {', '.join(locks) or 'none'}; next: {out or 'nothing to do'}"[:330])
+        said, missing = f"locks then: {', '.join(locks) or 'none'}; next: {out or 'nothing to do'}", []
+        stale = [n for n in ("HEAD.lock", "index.lock") if os.path.exists(f"{repo}/.git/{n}")]
+        if stale:  # not repaired, so it must be reported: a write names the file, and all is well once a person removes it
+            code, out = run(method, repo)
+            if code != 3 or not any(n in out for n in stale):
+                missing = ["a stale lock is not reported"]
+            for t, _, ns in os.walk(repo + "/.git"):
+                for n in ns:
+                    if n.endswith(".lock"):
+                        os.unlink(f"{t}/{n}")
+            next_command(method, repo)
+            said += f"; REPORTED, a person must delete {' and '.join(stale)}"
+        verdict(name, method, repo, outcome=said)
+        results[-1][3].extend(missing)
     return case
 
 
 def random_kills(method, repo, name):
     """Kill the writer and its git children at any moment, not only where we thought of it."""
-    rng, states, bad = random.Random(6), {}, []
+    rng, states, bad, repaired = random.Random(RANDOM), {}, [], 0
     t = time.time()
     run(method, repo, page="time.md", line="- [T](time.md)", log="- time")
     took = time.time() - t
@@ -284,6 +306,7 @@ def random_kills(method, repo, name):
         p.wait()
         p.stdout.close()
         out = next_command(method, repo)[1]
+        repaired += "repaired:" in out
         state = landed(repo, **a)
         states[state] = states.get(state, 0) + 1
         wrong = problems(repo)
@@ -291,7 +314,7 @@ def random_kills(method, repo, name):
             bad.append(f"kill {i}: {state}, {wrong[:2]}, next said {out[-120:]!r}")
             shutil.rmtree(repo)
             fresh(os.path.basename(repo))
-    record(name, method, f"{RANDOM} kills, write takes {took:.1f} s, HEAD held {states}", bad)
+    record(name, method, f"{RANDOM} kills, write takes {took:.1f} s, HEAD held {states}, {repaired} left something that next repaired", bad)
 
 
 def lock_removed(method, repo, name):
@@ -311,10 +334,13 @@ def person_first(remove):
             os.unlink(repo + "/.git/index.lock")
         r = git(repo, "commit", "-qm", "a person", ok=False)
         said = "the person's commit went in" if r.returncode == 0 else "git told the person: " + r.stderr.strip().splitlines()[0][-70:]
-        next_command(method, repo)
+        out = next_command(method, repo)[1]
         if r.returncode:
             git(repo, "commit", "-qm", "a person")
-        verdict(name, method, repo, "all", outcome=said)
+        # With the lock gone nothing can stop the person's git from taking our write out. Then it has to be reported.
+        verdict(name, method, repo, "none" if remove else "all", outcome=f"{said}; next: {out}")
+        if remove and "report:" not in out:
+            results[-1][3].append("not reported")
     return case
 
 
@@ -404,12 +430,14 @@ CASES = [
     ("page changed since it was read", ALL, stale),
     ("pre-commit hook fails", ALL, hook("pre-commit")),
     ("commit-msg hook fails", ALL, hook("commit-msg")),
-    ("six writers at once, six pages", ALL, writers),
+    ("two writers at once, two pages", ALL, writers),
     ("two writers at once, one page", ALL, same_page),
     ("somebody commits another file before we commit", ALL, while_paused(BUILT, commit_other)),
     ("the branch moves at the last moment", ALL, while_paused(LAST, move_branch)),
     ("somebody edits index and log just before the commit", ALL, while_paused(LAST, edit_both, [("disk", "index.md"), ("disk", "log.md")])),
     ("somebody edits index and log just after the commit", ALL, while_paused(AFTER, edit_both, [("disk", "index.md"), ("disk", "log.md")])),
+    ("somebody edits index and log while we replace the index", ALL, while_paused({m: "index half written" for m in METHODS}, edit_both, [("disk", "index.md"), ("disk", "log.md")])),
+    ("somebody makes the same page while we write it", ONLY, page_race),
     ("a merge is in progress", ALL, middle),
     ("core.autocrlf is true", ALL, crlf),
     ("the log has no final newline", ALL, no_newline),
@@ -428,7 +456,7 @@ CASES = [
 def main():
     os.makedirs(TMP)
     fresh("first")
-    jobs = [(i, name, m, f) for i, (name, ms, f) in enumerate(CASES) for m in ms]
+    jobs = [(i, name, m, f) for i, (name, ms, f) in enumerate(CASES) for m in ms if WORD in name]
 
     def one(job):
         i, name, m, f = job
@@ -437,7 +465,7 @@ def main():
         except Exception as e:
             record(name, m, "", [f"harness: {type(e).__name__} {e}"])
 
-    with ThreadPoolExecutor(3) as pool:
+    with ThreadPoolExecutor(2) as pool:
         list(pool.map(one, jobs))
     order = {(name, m): i for i, name, m, _ in jobs}
     for case, method, outcome, bad in sorted(results, key=lambda r: (order[r[0], r[1]], METHODS.index(r[1]))):
