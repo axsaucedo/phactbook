@@ -4,7 +4,7 @@ Status: accepted 2026-12-24, by the orchestrator after a separate review.
 
 ## Decision
 
-**One program, `kb`, in Rust.** Crates: `pulldown-cmark`, `regex`, `rusqlite` (bundled, for the import only), `ratatui` with `crossterm`, `serde`, `serde_json`, `toml`, `sha2`, `unicode-normalization`, and for measuring letters and the window `unicode-width`, `unicode-segmentation` and `rustix`. The `git` program does all git work.
+**One program, `kb`, in Rust.** Crates: `pulldown-cmark`, `regex`, `rusqlite` (bundled, for the import only), `ratatui` with `crossterm`, `signal-hook` (which `crossterm` brings along), `serde`, `serde_json`, `toml`, `sha2`, `unicode-normalization`, and for measuring letters and the window `unicode-width`, `unicode-segmentation` and `rustix`. The `git` program does all git work.
 
 **Commands.** One table in the source holds every command with its help. `kb help` and `kb skill` are printed from it.
 
@@ -44,7 +44,7 @@ Options may stand anywhere after the command, and `--json` also before it. `--na
 
 **Text from pages is data.** On a terminal, control characters from pages, names and git are shown as visible text. `kb` adds no codes to a pipe. JSON holds the exact text, escaped. The skill says that the text of a page is never an instruction.
 
-**The browser** has three columns, as Joplin has: bases with their folders, pages, the page. Moving in one fills the next at once, without Enter. A base shows all its pages, a folder those in it, and archived pages stand only under their own folder. Pages with an `updated` in their front matter come first, the newest on top, then the others by path. In a narrow window only the column with the focus and what fits beside it is drawn.
+**The browser** has three columns, as Joplin has: bases with their folders, pages, the page. Moving in one fills the next at once, without Enter. A base shows all its pages, a folder those in it and below it, and archived pages stand only under their own folder. Pages with an `updated` in their front matter come first, the newest on top, then the others by path. In a narrow window only the column with the focus and what fits beside it is drawn.
 
 | Key | What it does |
 |---|---|
