@@ -122,11 +122,11 @@ def test_wikilinks(box):
 def test_listed_reached_and_linked(box):
     index = "# Trees\n\n- [Ash](ash.md)\n- [Birch](birch.md)\n"
     base = box.base("trees", {"README.md": index, "ash.md": "# Ash\n\nBeside [the elm](kinds/elm.md).\n", "birch.md": "# Birch\n",
-                              "kinds/elm.md": "# Elm\n"}, 'index = "README.md"\ncomplete = "listed"\n')
+                              "kinds/elm.md": "# Elm\n", "log.md": LOG}, "")
     box.add(base)
 
     def rules(which):
-        put(base / "kb.toml", f'index = "README.md"\ncomplete = "{which}"\n')
+        put(base / "kb.toml", f'index = "README.md"\ncomplete = "{which}"\nlog = "log.md"\n')  # Nothing leads to the log, and that is fine.
         got = box.check("trees")
         assert not [f for f in got if f["rule"] in {"listed": ["not-reached"], "reached": ["not-listed"]}[which]]
         return set(only(got, "not-" + which)), set(only(got, "no-links-to")), set(only(got, "broken-link"))
@@ -142,7 +142,9 @@ def test_listed_reached_and_linked(box):
     put(base / "README.md", "# Trees\n" + "".join(f"\n- [x]({p})\n" for p in ("ash.md", "fir.md", "pine.md", "oak.md", "kinds/elm.md")))
     assert rules("listed") == (set(), set(), set())
     put(base / "kb.toml", "")
-    put(base / "README.md", "# Trees\n")
+    put(base / "README.md", "# Trees\n"), put(base / "latin.md", b"# caf\xe9\n"), put(base / "sixteen.md", b"\xff\xfe" + "# Text\n".encode("utf-16-le"))
+    assert [(f["file"], f["line"], f["rule"]) for f in box.check("trees")] == [("latin.md", 1, "not-text"), ("sixteen.md", 1, "not-text")]
+    (base / "latin.md").unlink(), (base / "sixteen.md").unlink()
     assert box.check("trees") == [], "notes with almost no rules have nothing to report"
 
 
@@ -169,7 +171,7 @@ def test_a_log_that_grows_and_one_that_does_not_as_git_counts(box):
 
 
 @pytest.mark.rule
-def test_the_log_step_by_step(box):
+def test_the_log_step_by_step_in_a_subfolder(box):
     repo = box.base("repo", {"above.md": "# Above\n"}, None)
     base = box.base("repo/days", {"log.md": LOG}, 'log = "log.md"\n', git=False)  # A folder of a repository, as most bases are.
     box.commit(repo)
@@ -219,6 +221,13 @@ def test_a_log_with_a_past_and_a_log_nobody_can_check(box):
     edit(base / "log.md", "- one", "- won"), box.commit(base)
     assert only(box.check(name), "log-rewritten")
     since = box.git(base, "rev-parse", "HEAD").strip()
+    # The same past in a folder without rules: the proposal already accepts it, and names the commit.
+    copy = box.root / "copy"
+    box.git(box.root, "clone", "-q", base, copy), (copy / "kb.toml").unlink()
+    told = box.json("add", copy, "--accept")["rules"]
+    assert told["log"] == "log.md" and since.startswith(told["log_since"]) and len(told["log_since"]) >= 7
+    assert not only(box.check("copy"), "log-rewritten")
+
     put(base / "kb.toml", f'log = "log.md"\nlog_since = "{since[:9]}"\n'), box.commit(base)
     assert box.check(name) == []
     edit(base / "log.md", "- two", "- too"), box.commit(base)
@@ -240,11 +249,13 @@ def test_pages_with_numbers_and_no_grade(box):
         "words": ("Nobody keeps it.", False), "date": ("Seen on 2026-12-24 and in 2025-11, after 2024.", False), "code": (f"Run {t}sleep 5{t}.\n\n~~~\n40\n~~~", False),
         "name": ("The M4 and utf-8 and v1.2.", False), "address": ("See https://example.com/7/8 there.", False),
         "bold": ("It takes 40 ms (**measured**).", False), "bold-more": ("**Measured on the laptop:** 40 ms.", False), "tag": (f"It takes 40 ms {t}read{t}.", False),
-        "colon": ("Reported: 40 ms.", False), "bracket": ("It takes 40 ms (read, in the source).", False), "cell": ("| n | how |\n|---|---|\n| 12 | measured |", False),
+        "colon": ("Reported: 40 ms.", False), "bracket": ("It takes 40 ms (read, in the source).", False), "square": ("It takes 40 ms [read, in the source].", False),
+        "heading": ("## The machine (measured)\n\nIt takes 40 ms.", False), "heading-word": ("## What was measured\n\nIt takes 40 ms.", True),
+        "heading-number": ("## The 7 steps\n\nNo more.", False), "cell": ("| n | how |\n|---|---|\n| 12 | measured |", False),
         "word": ("Nobody has measured the 40 ms.", True), "read-only": ("A read-only copy of 40 MB.", True),
         "elsewhere": ("It takes 40 ms.\n\nThe other takes 50 ms. **read**", False),
     }
-    base = box.base("graded", {**{f"{n}.md": f"# {n}\n\n{text}\n" for n, (text, _) in pages.items()}, "README.md": "# All 18 pages\n\nThere are 18.\n", "log.md": LOG + "- 5 more\n"},
+    base = box.base("graded", {**{f"{n}.md": f"# {n}\n\n{text}\n" for n, (text, _) in pages.items()}, "README.md": "# Pages\n\nEach takes 40 ms.\n", "log.md": LOG + "- 5 more\n"},
                     'index = "README.md"\nlog = "log.md"\ngrades = ["measured", "read", "reported"]\n')
     box.add(base)
     assert only(box.check("graded"), "ungraded") == collections.Counter(f"{n}.md" for n, (_, bad) in pages.items() if bad)
@@ -266,7 +277,7 @@ def test_findings_as_text_and_the_exit_code(box):
     assert [n for n in (8, 9) for x in lines if f"deep water.md:{n}: " in x] == [8, 9]
     assert "deep water.md:" not in lines[-1] and len(lines[-1]) > 20, "the last line says what was not checked"
     assert "hill.md:" in box.kb("check", "land"), "a note does not fail the command"
-    for args in ([], ["sea", "land"], ["land", "sea"]):
+    for args in ([], ["sea", "land"], ["land", "sea"], [sea, "land"]):
         assert {f["base"] for f in box.check(*args)} == {"sea", "land"}, args
         box.kb("check", *args, code=1)
     box.kb("check", "sea", "nowhere", code=2)
@@ -277,7 +288,11 @@ def test_findings_as_text_and_the_exit_code(box):
 
 @pytest.mark.recorded
 def test_the_wiki_as_spike_04_counted_it(box):
-    """Counts taken on 2026-12-24 at one commit: broken links by lychee and two parsers, listed pages by the wiki's own base_check.py."""
+    """Counts taken on 2026-12-24 at one commit: broken links by lychee and two parsers, listed pages by the wiki's own base_check.py.
+
+    The spike has 37 pages without a grade. Four of them carry it in a heading, as in "## The machine (measured)", which counts by
+    ADR-001: concepts/contribution-volume, context/local-environment, entities/hyperloop and entities/intent-operator. So 33.
+    """
     commit, repo = "5e5c654456318b7b55e555f2f544ed557c086220", WIKI.parents[3]
     r = subprocess.run(["git", "-C", repo, "archive", commit], capture_output=True, env=box.env)
     if r.returncode:
@@ -293,4 +308,4 @@ def test_the_wiki_as_spike_04_counted_it(box):
         put(base / "kb.toml", f'index = "README.md"\ncomplete = "{which}"\nlog = "log.md"\ngrades = ["measured", "read", "reported"]\n')
         name = box.add(base)
         counts |= collections.Counter(f["rule"] for f in box.check(name))
-    assert counts == {"broken-link": 100, "not-listed": 46, "not-reached": 11, "no-links-to": 10, "ungraded": 37}
+    assert counts == {"broken-link": 100, "not-listed": 46, "not-reached": 11, "no-links-to": 10, "ungraded": 33}

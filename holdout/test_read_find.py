@@ -63,19 +63,22 @@ def test_what_a_search_is_where_ripgrep_is_no_witness(box):
                         (["salt", "HEAVY"], ["salt-water"]), (["heavy", "salt", "brine"], ["salt-water"]), (["red", "blue"], ["two"]), (["red blue"], []),
                         (["salt water"], []), (["deep"], []), (["salt-water.md"], []), (["r.d"], []), (["red", "cod"], [])):
         assert box.find(*words) == [f"sea/{w}.md" for w in want], words
+    [two] = box.json("find", "BLUE", "red")
+    assert sorted((m["line"], m["text"]) for m in two["matches"]) == [(1, "red"), (2, "blue")], "the first line for each word"
 
 
 @pytest.mark.rule
 def test_order_and_every_way_to_name_a_base(box):
     sea = box.base("sea", {"a.md": "water\n", "b/z.md": "water\n", "c.md": "water\n", "m-water.md": "x\n", "z/a-Water.md": "x\n"})
-    land = box.base("land", {"a.md": "water\n"})
+    land = box.base("land", {"a.md": "water and salt\n", "b-salt.md": "water\n", "salt-water.md": "x\n"})
     box.add(sea), box.add(land)
     want = ["sea/m-water.md", "sea/z/a-Water.md", "sea/a.md", "sea/b/z.md", "sea/c.md"]
-    for args in (["water", "--base", "sea"], ["--base", "sea", "water"], ["--base=sea", "water"], ["water", "--base=sea"], ["--base=sea", "--", "water"]):
+    for args in (["water", "--base", "sea"], ["--base", "sea", "water"], ["--base=sea", "water"], ["water", "--base=sea"], ["--base=sea", "--", "water"],
+                 ["-b", "sea", "water"], ["water", "-b", "sea"], ["water", "--base", sea]):
         assert box.find(*args) == want, args
         assert [x for x in re.findall(r"sea/[\w/-]+\.md", box.kb("find", *args))] == want, (args, "a pipe gives the same, each page once")
-    assert set(box.find("water")) == {*want, "land/a.md"}
-    # Standing inside a base does not make the search smaller: "search all bases, or one with --base".
+    assert box.find("water") == [*want[:2], "land/salt-water.md", *want[2:], "land/a.md", "land/b-salt.md"], "names first, then by base, then by path"
+    assert box.find("salt", "water") == ["land/salt-water.md", "land/a.md", "land/b-salt.md"], "a name has to hold every word to come first"
     assert box.find("water", cwd=sea) == box.find("water", cwd="/")
 
 

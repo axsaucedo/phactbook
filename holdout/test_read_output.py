@@ -23,17 +23,23 @@ def args_code(args):
 
 @pytest.mark.rule
 def test_a_pipe_gets_no_colour_and_no_control_code(box, sea):
-    """Box.kb looks for control codes in every call. Here the pages themselves try to send some."""
+    """Box.kb looks for control codes in every call. Here the pages themselves try to send some, and a terminal must not obey them."""
+    for args in READS:
+        for env in ({"PH_PANE": "p1"}, {"CLICOLOR_FORCE": "1", "FORCE_COLOR": "1"}):
+            box.kb(*args, code=args_code(args), env=env)
     nasty = "\x1b[31mred\x1b[2J \x07bell \x9b1m"
     put(sea / "nasty.md", f"# {nasty}\n\nwater {nasty} [x](<gone {nasty}.md>)\n")
     put(sea / "named \x1b[31m.md", "# Water\n")
     for args in (*READS, ["show", "sea/nasty.md"]):
-        for env in ({}, {"PH_PANE": "p1"}, {"CLICOLOR_FORCE": "1", "FORCE_COLOR": "1"}):
-            box.kb(*args, code=args_code(args), env=env)
+        plain = box.kb(*args, code=args_code(args), own_codes=True)
+        for env in ({"PH_PANE": "p1"}, {"CLICOLOR_FORCE": "1", "FORCE_COLOR": "1"}):
+            assert box.kb(*args, code=args_code(args), own_codes=True, env=env) == plain, (args, env)
+        assert b"38;2;" not in plain.encode()
         box.json(*args, code=args_code(args))
     assert box.json("show", "sea/nasty.md")["text"].startswith(f"# {nasty}"), "JSON keeps the page as it is, escaped"
     for args in (["pages"], ["show", "sea/nasty.md"], ["check"]):
-        assert b"\x1b[2J" not in box.tty(*args) and b"\x07" not in box.tty(*args), "nor does a page reach the terminal that way"
+        raw = box.tty(*args)
+        assert b"bell" in raw and not any(code in raw for code in (b"\x1b[2J", b"\x1b[31m", b"\x07")), args
 
 
 @pytest.mark.rule
@@ -72,7 +78,9 @@ def test_json_before_and_after_also_when_there_is_nothing(box):
     for args in READS:
         first, *rest = args
         after = box.kb(first, *rest, "--json", code=args_code(args))
-        assert json.loads(after) and after == box.kb(first, "--json", *rest, code=args_code(args)), args
+        assert json.loads(after), args
+        for same in ([first, "--json", *rest], ["--json", *args], ["-j", *args], [*args, "-j"]):
+            assert box.kb(*same, code=args_code(args)) == after, same
 
 
 @pytest.mark.rule
@@ -84,11 +92,13 @@ def test_help_and_skill_come_from_the_same_commands(box):
     assert not [c for c in commands if not re.search(rf"\b{c}\b", help_)]
     assert box.kb("--help") == box.kb("-h") == help_
     for c in commands:
-        assert box.kb(c, "--help").strip(), c
+        assert box.kb(c, "--help") == box.kb(c, "-h") != "", c
+    alone = box.run()
+    assert alone.returncode == 2 and b"check" in alone.stdout + alone.stderr, "without a terminal kb shows its help and ends"
+    assert b"--jsno" in box.run("bases", "--jsno").stderr, "the wrong option is named"
     assert box.bases() == [], "asking for help does nothing"
     for wrong in (["chekc"], ["--chekc"], ["bases", "extra"], ["pages", "nowhere"], ["pages", "--nope"], ["show"], ["add"], ["remove"], ["remove", "nowhere"], ["check", "nowhere"]):
         box.kb(*wrong, code=2)
-        assert not box.run(*wrong).stdout, (wrong, "what went wrong stands on standard error")
 
 
 @pytest.mark.rule

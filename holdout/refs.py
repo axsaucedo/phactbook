@@ -38,13 +38,15 @@ class Box:
         return subprocess.run([KB, *map(str, args)], cwd=cwd or self.root, env={**self.env, **(env or {})},
                               stdin=subprocess.DEVNULL, capture_output=True, timeout=SLOW)
 
-    def kb(self, *args, code=0, **more):
-        """Run kb into a pipe and return what it prints. Wants the exit code, a reason for a failure and no control code."""
+    def kb(self, *args, code=0, own_codes=False, **more):
+        """Run kb into a pipe and return what it prints. Wants the exit code, a reason for a failure and no control code.
+
+        own_codes: the pages themselves hold control codes, and those may come through a pipe."""
         r = self.run(*args, **more)
         out, err = r.stdout.decode(), r.stderr.decode()
         assert r.returncode == code, f"kb {args}: exit {r.returncode}, not {code}\n{out[-3000:]}\n{err[-3000:]}"
-        assert not CONTROL.search(out + err), f"kb {args}: a control code in a pipe: {out + err!r}"[:3000]
-        assert code < 2 or err.strip(), f"kb {args}: exit {code} without a word on standard error"
+        assert own_codes or not CONTROL.search(out + err), f"kb {args}: a control code in a pipe: {out + err!r}"[:3000]
+        assert code < 2 or err.strip() and not out, f"kb {args}: exit {code} has to say why on standard error, and only there: {out!r}"
         return out
 
     def json(self, *args, **more):
@@ -81,8 +83,10 @@ class Box:
         return self.json("bases")
 
     def pages(self, *args, **more):
-        """Pages as kb lists them, without the name of the base in front."""
-        return [p["page"].split("/", 1)[1] for p in self.json("pages", *args, **more)]
+        """Pages as kb lists them, without the name of the base in front. Archived ones are among them."""
+        got = self.json("pages", *args, **more)
+        assert all(p["page"] == f"{p['base']}/{p['path']}" for p in got), got
+        return [p["path"] for p in got]
 
     def find(self, *args, **more):
         """Pages found, as BASE/PATH, in kb's order. Exit 1 has to mean that there are none."""
