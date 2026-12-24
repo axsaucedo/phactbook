@@ -1,0 +1,11 @@
+[package]
+name = "mdlinks"
+version = "0.0.0"
+edition = "2021"
+
+[dependencies]
+pulldown-cmark = { version = "0.13.6", default-features = false }
+serde_json = "1"
+
+# Throwaway: keep it out of any workspace the product adds later.
+[workspace]
