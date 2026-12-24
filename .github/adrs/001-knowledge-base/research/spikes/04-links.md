@@ -63,7 +63,7 @@ Options used: `--offline --no-ignore --hidden --root-dir BASE --format json -vv`
 
 - Without `--no-ignore` it leaves out what `.gitignore` names, and without `--hidden` it leaves out dot folders.
 - It never read `UP.MD` (capital extension) or a symbolic link to a page.
-- Its JSON lists only failures unless `-vv` is given. It counts bare web addresses as links, so totals differ (2,376 against 954). Compare broken sets, not totals.
+- Its JSON lists the good links only when `-vv` is given. It counts bare web addresses as links, so totals differ (2,376 against 954). Compare broken sets, not totals.
 - The same broken target twice on a page is two findings with two lines, as in our parser.
 
 **Links without `.md`** (`--fallback-extensions md`): right in 14 of 18. Wrong: `[x](v1.2)` for `v1.2.md` is called broken, `[x](plain/)` is called ok, an image that points at a page is called ok, and letter case as above.
