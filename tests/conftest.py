@@ -28,7 +28,7 @@ class Kb:
         r = subprocess.run([KB, *map(str, args)], cwd=at or self.folder, capture_output=True, stdin=subprocess.DEVNULL,
                            timeout=120, env={**self.env, **(env or {})})
         r.out, r.err = r.stdout.decode(), r.stderr.decode()
-        assert r.returncode == code, (args, r.returncode, r.out[-2000:], r.err)
+        assert code in (None, r.returncode), (args, r.returncode, r.out[-2000:], r.err)
         return r
 
     def json(self, *args, **more):

@@ -4,7 +4,7 @@ Status: accepted 2026-12-24, by the orchestrator after a separate review.
 
 ## Decision
 
-**One program, `kb`, in Rust.** Crates: `pulldown-cmark`, `regex`, `rusqlite` (bundled, for the import only), `ratatui` with `crossterm`, `serde`, `serde_json`, `toml`, `sha2`, `unicode-normalization`. The `git` program does all git work.
+**One program, `kb`, in Rust.** Crates: `pulldown-cmark`, `regex`, `rusqlite` (bundled, for the import only), `ratatui` with `crossterm`, `serde`, `serde_json`, `toml`, `sha2`, `unicode-normalization`, and for measuring letters and the window `unicode-width`, `unicode-segmentation` and `rustix`. The `git` program does all git work.
 
 **Commands.** One table in the source holds every command with its help. `kb help` and `kb skill` are printed from it.
 
