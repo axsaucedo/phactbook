@@ -1,6 +1,7 @@
 """Bases, pages and one page: what is listed, how it is named, and which checkout is meant."""
 import os
 import pty
+import re
 import subprocess
 
 import pytest
@@ -188,11 +189,16 @@ def test_a_hook_of_git_that_calls_kb_does_not_lead_it_astray(kb):
 def test_text_from_pages_is_shown_and_not_obeyed_on_a_terminal(kb):
     kb("add", kb.base("w", {"a.md": "# T\x1b[31m\n\nbell \x07 and \x9b1m\n"}, rules=""))
     assert "\x1b" in kb.json("show", "w/a")["text"] and "\x1b[31m" in kb("show", "w/a").out
-    main, side = pty.openpty()
-    subprocess.run([KB, "show", "w/a"], stdin=side, stdout=side, stderr=side, env=kb.env, check=True, timeout=60)
-    seen = os.read(main, 65536)
-    os.close(side)
-    os.close(main)
+    def on_a_terminal(env):
+        main, side = pty.openpty()
+        subprocess.run([KB, "show", "w/a"], stdin=side, stdout=side, stderr=side, env={**kb.env, **env}, check=True, timeout=60)
+        seen = os.read(main, 65536)
+        os.close(side)
+        os.close(main)
+        return seen
+    seen = on_a_terminal({"NO_COLOR": "1"})
+    # With colours it is the same text, and the only codes in it are kb's own: a 24-bit colour or the reset.
+    assert re.sub(rb"\x1b\[(0|[34]8;2;\d+;\d+;\d+)m", b"", on_a_terminal({})) == seen
     assert b"T\xe2\x90\x9b[31m" in seen and not set(seen) & {0x1B, 0x07} and b"\xc2\x9b" not in seen
 
 

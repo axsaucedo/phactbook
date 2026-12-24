@@ -2,6 +2,7 @@
 use crate::{
     Args, Res,
     base::{Base, Links},
+    look::Tone,
     out, over,
     pages::{Page, Row, text},
     wrong,
@@ -39,7 +40,7 @@ pub fn find(a: &Args) -> Res<i32> {
             match fs::read(b.root.join(path)) {
                 Ok(raw) => found.extend(on_page(&b, path, raw, &words).map(|(p, matches, named)| Found { row: p.row(&b), matches, named })),
                 Err(e) => {
-                    out::say(&format!("{}/{path}: {e}", b.name));
+                    out::say(Tone::Error, &format!("{}/{path}: {e}", b.name));
                     unread = true;
                 }
             }

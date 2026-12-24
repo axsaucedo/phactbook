@@ -2,7 +2,9 @@
 use crate::{
     Args, Res,
     base::{self, Base, Complete, Config, Entry, Links, Rules},
-    check, git, log, out,
+    check, git, log,
+    look::Tone,
+    out,
     pages::{Page, To, text},
     refused, wrong,
 };
@@ -88,7 +90,7 @@ pub fn add(a: &Args) -> Res<i32> {
             Ok(())
         })?;
         if a.has("--notes") && !has && !own {
-            out::say("kb writes only into a base with its own kb.toml, so 'kb note' needs 'kb add PATH --accept --own' here first");
+            out::say(Tone::Note, "kb writes only into a base with its own kb.toml. 'kb add PATH --accept --own' writes one");
         }
     }
     out::added(&added, landed.as_deref(), a.json);

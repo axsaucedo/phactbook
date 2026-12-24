@@ -5,10 +5,12 @@ mod check;
 mod find;
 mod git;
 mod log;
+mod look;
 mod out;
 mod pages;
 
 use base::{Config, World};
+use look::Tone;
 use std::collections::HashMap;
 
 /// Why a command stops, with its exit code: 2 for a wrong call or an error, 3 for a refusal that changed nothing.
@@ -38,7 +40,16 @@ pub struct Command {
     run: fn(&Args) -> Res<i32>,
 }
 
-/// Every command with its help. The help is printed from here, and so is the skill later.
+impl Command {
+    pub fn call(&self) -> String {
+        format!("kb {} {}", self.name, self.args).trim_end().into()
+    }
+}
+
+pub const CODES: &str =
+    "Exit codes: 0 done, 1 a finding that is an error or a search without a result, 2 a wrong call or an error, 3 refused and nothing changed.";
+
+/// Every command with its help. The help is printed from here.
 pub const COMMANDS: &[Command] = &[
     Command {
         name: "add",
@@ -49,7 +60,7 @@ pub const COMMANDS: &[Command] = &[
             ("--accept", "", "take the proposed rules and keep them in the config"),
             ("--own", "", "with --accept: write them as kb.toml into the folder and commit it"),
             ("--name", "NAME", "the name of the base, else that of its folder"),
-            ("--notes", "", "make it the base that 'kb note' writes to"),
+            ("--notes", "", "make it the base for quick notes"),
         ],
         run: add::add,
     },
@@ -138,16 +149,16 @@ fn run() -> Res<i32> {
         }
     }
     match chosen {
-        Some(c) if wants_help => out::help(Some(c)),
-        None if wants_help => out::help(None),
+        Some(c) if wants_help => out::help(Some(c), args.json),
+        None if wants_help => out::help(None, args.json),
         // An agent must not hang in a full-screen program, and the browser is not built yet.
         None if args.json => return Err(wrong("name a command. 'kb help' lists them")),
         None => {
-            out::help(None);
+            out::help(None, false);
             return Ok(2);
         }
         Some(c) if args.words.len() < c.words.0 || args.words.len() > c.words.1 => {
-            return Err(wrong(format!("the call is: kb {} {}", c.name, c.args)));
+            return Err(wrong(format!("the call is: {}", c.call())));
         }
         Some(c) => return (c.run)(&args),
     }
@@ -156,21 +167,21 @@ fn run() -> Res<i32> {
 
 fn main() {
     let code = run().unwrap_or_else(|f| {
-        out::say(&f.message);
+        out::say(Tone::Error, &f.message);
         f.code
     });
     std::process::exit(code);
 }
 
 fn help(a: &Args) -> Res<i32> {
-    out::help(a.words.first().map(|w| command(w)).transpose()?);
+    out::help(a.words.first().map(|w| command(w)).transpose()?, a.json);
     Ok(0)
 }
 
 fn bases(a: &Args) -> Res<i32> {
     let mut rows = vec![];
     for e in Config::load()?.bases {
-        let rules = base::rules(&e.dir(), e.rules.as_ref()).map_err(|f| out::say(&format!("{}: {}", e.name, f.message))).ok();
+        let rules = base::rules(&e.dir(), e.rules.as_ref()).map_err(|f| out::say(Tone::Error, &format!("{}: {}", e.name, f.message))).ok();
         let (rules, own) = rules.map_or((None, false), |(r, own)| (Some(r), own));
         rows.push(out::BaseRow { path: e.dir().to_string_lossy().into(), name: e.name, own, notes: e.notes, rules });
     }
@@ -190,7 +201,7 @@ fn remove(a: &Args) -> Res<i32> {
         Ok(())
     })?;
     if let Some(e) = gone {
-        out::removed(&e, a.json);
+        out::removed(&e.name, &e.path, a.json);
     }
     Ok(0)
 }
@@ -200,12 +211,12 @@ pub fn over(bases: &[String], mut each: impl FnMut(base::Base) -> Res<()>) -> Re
     let world = World::new()?;
     let places = world.chosen(bases)?;
     if places.is_empty() {
-        out::say("no base is registered. 'kb add PATH' registers one");
+        out::say(Tone::Note, "no base is registered. 'kb add PATH' registers one");
     }
     let mut failed = 0;
     for place in &places {
         if let Err(f) = world.load(place).and_then(&mut each) {
-            out::say(&f.message);
+            out::say(Tone::Error, &f.message);
             failed += 1;
         }
     }
