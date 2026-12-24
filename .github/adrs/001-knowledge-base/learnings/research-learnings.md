@@ -19,3 +19,8 @@
 - 2026-12-24. `rg -g '*.md'` and `rg -t` bring hidden files back, and rg reads standard input when it gets no path. The reference command is written down in spike 05.
 - 2026-12-24. Smart case loses pages: "Search" finds 123 wiki pages in any case and 14 as typed. Case never matters in kb.
 - 2026-12-24. rg leaves out a committed page that .gitignore names. git's list is right there, and the reference is wrong.
+- 2026-12-24. A Joplin profile is read with `mode=ro`, never `immutable`: immutable was wrong in 10 of 150 reads during writes. The import refuses in WAL mode and after a crash of the client, and may run while Joplin runs.
+- 2026-12-24. Joplin's data API can answer before it commits. A check waits for a marker in the database before it reads or stops the server (`settle.py`).
+- 2026-12-24. git changes line ends on a clone. A notes folder needs `.gitattributes` with `* -text`, or 63 of 66 pages can no longer be read.
+- 2026-12-24. Joplin does not touch a note's own date when it goes to the trash, so dates cannot tell what changed. A hash of the page as imported does.
+- 2026-12-24. The orchestrator's merge message for spike 05 (aea923d) says its checks were rerun before the merge. They were not: the paths were wrong and the script merged anyway. They were run right after, on main, with the same result: plain 21 wrong of 41, all options 9, our rule 4, and the wiki queries as the page says. From here on a merge happens only in a script that has seen the checks pass.
