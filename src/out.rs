@@ -18,7 +18,10 @@ fn put(text: &str) {
 }
 
 pub fn json(value: &impl Serialize) {
-    put(&format!("{}\n", serde_json::to_string_pretty(value).expect("plain data always becomes JSON")));
+    let text = serde_json::to_string_pretty(value).expect("plain data always becomes JSON");
+    // serde leaves these as they are, and some terminals obey them. Outside of a string there are none.
+    let safe = |c: char| if ('\x7f'..='\u{9f}').contains(&c) { format!("\\u{:04x}", c as u32) } else { c.to_string() };
+    put(&(text.chars().map(safe).collect::<String>() + "\n"));
 }
 
 fn screen() -> Screen {
