@@ -4,6 +4,7 @@ use crate::{
     base::{Base, World},
     git,
     git::Repo,
+    joplin,
     look::Tone,
     out,
     pages::slug,
@@ -20,7 +21,7 @@ use std::{
 };
 
 /// Year, month and day of a number of days since 1970, by the usual reckoning in eras of 400 years.
-fn day(days: i64) -> String {
+pub fn day(days: i64) -> String {
     let z = days + 719_468;
     let (era, d) = (z.div_euclid(146_097), z.rem_euclid(146_097));
     let y = (d - d / 1460 + d / 36_524 - d / 146_096) / 365;
@@ -42,7 +43,7 @@ fn repo(base: &Base) -> Res<&Repo> {
     base.repo.as_ref().ok_or_else(|| refused(format!("{} is not in git. Run 'git init' there first", base.root.display())))
 }
 
-fn ours(base: &Base) -> Res<&Repo> {
+pub fn ours(base: &Base) -> Res<&Repo> {
     if !base.own {
         return Err(refused(format!("kb writes only into a base with its own kb.toml, and {} has none", base.root.display())));
     }
@@ -274,9 +275,7 @@ pub fn note(a: &Args) -> Res<i32> {
     if base.rules.log.is_some() || base.rules.complete.is_some() {
         return Err(refused(format!("{} has a log or an index that names every page. Use 'kb write' there", base.name)));
     }
-    let time = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
-    let s = time.as_secs() as i64;
-    let time = format!("{}T{:02}:{:02}:{:02}.{:03}Z", day(s / 86_400), s / 3600 % 24, s / 60 % 60, s % 60, time.subsec_millis());
+    let time = joplin::time(SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as i64);
     let page = format!("---\ntitle: {}\ncreated: {time}\nupdated: {time}\n---\n{text}", out::quoted(&title));
     let landed = land(repo, &base.root, |head| {
         // Names that are taken, on disk or in the last commit, in any letter case.

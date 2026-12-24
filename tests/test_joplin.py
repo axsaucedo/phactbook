@@ -1,0 +1,598 @@
+"""kb import and kb export against Joplin's own client, run live on throwaway profiles. Its raw export says what a profile holds,
+and its import through a batch file says what an export of ours is worth. Spikes 01 to 03 say where the client itself is wrong."""
+import hashlib
+import json
+import os
+import re
+import shutil
+import signal
+import sqlite3
+import subprocess
+import threading
+import unicodedata
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from conftest import KB, Kb, need, put
+from joplin_ref import CLIENT, Profile, parse_raw
+from settle import settle
+from test_look import DEEP, NEON, cells, screen
+from test_write import wait_for
+
+live = pytest.mark.live  # Joplin's client says what is right
+rule = pytest.mark.rule  # ADR-002
+SUM = ("new", "same", "changed", "ours", "both", "deleted", "uncommitted", "trash", "conflict", "encrypted", "no_notebook", "from_kb")
+E, E2 = chr(0xE9), "e" + chr(0x301)
+SECRET = "Zebra"  # in the title and the text of each note, and never in an error message
+
+
+def iso(ms):
+    return (datetime(1970, 1, 1, tzinfo=timezone.utc) + timedelta(milliseconds=ms)).strftime("%Y-%m-%dT%H:%M:%S.") + f"{ms % 1000:03d}Z"
+
+
+class Joplin:
+    """A throwaway profile with its server running."""
+
+    def __init__(self, profile):
+        self.p, self.api, self.made = profile, profile.api, 0
+
+    def book(self, title, parent=""):
+        return self.api("POST", "/folders", {"title": title, "parent_id": parent})["id"]
+
+    def note(self, title, body, parent, **more):
+        self.made += 1
+        times = {"user_created_time": 1600000000000 + self.made * 1001, "user_updated_time": 1650000000000 + self.made * 1001}
+        return self.api("POST", "/notes", {"title": title, "body": body, "parent_id": parent, **times, **more})["id"]
+
+    def change(self, note, **fields):
+        self.api("PUT", f"/notes/{note}", fields)
+
+    def copy(self, folder):
+        """The same profile at rest, for the client's own commands and for SQL."""
+        settle(self.p)
+        shutil.copytree(self.p.dir, folder)
+        return Profile(folder, new=False)
+
+
+def sql(profile, *statements):
+    con = sqlite3.connect(profile.data / "database.sqlite")
+    for s in statements:
+        con.execute(*s) if isinstance(s, tuple) else con.execute(s)
+    con.commit()
+    con.close()
+
+
+@pytest.fixture(scope="module")
+def running(tmp_path_factory):
+    need(CLIENT.exists() and shutil.which("node"), "joplin")
+    p = Profile(tmp_path_factory.mktemp("joplin") / "a")
+    with p.server():
+        yield Joplin(p)
+
+
+def notes(kb, name="notes", rules=""):
+    root = kb.base(name, {}, rules=rules)
+    kb("add", root, "--notes", "--name", name)
+    return root
+
+
+def take(kb, profile, *more, base="notes", **options):
+    said = kb.json("import", profile.data, base, *more, **options)
+    c = said["counts"]
+    assert set(said) == {"commit", "counts", "reports"} and sum(c[k] for k in SUM) == c["notes"], said
+    said["sum"] = {k: c[k] for k in SUM if c[k]}
+    return said
+
+
+def page(path):
+    """A page by the rules of spike 02 and not by our code: JSON strings behind keys, and the body behind the first closing line."""
+    head, _, body = path.read_bytes()[4:].partition(b"\n---\n")
+    out = {"body": body.decode()}
+    for line in head.decode().split("\n"):
+        k, _, v = line.partition(": ")
+        out[k] = json.loads(v) if v[:1] == '"' or k in ("notebook", "todo", "markup") else v
+    return out
+
+
+def pages(root):
+    """Joplin's id to the path, and all other pages."""
+    ids, rest = {}, []
+    for f in sorted(root.rglob("*.md")):
+        p = page(f) if f.read_bytes().startswith(b"---\n") else {}
+        path = str(f.relative_to(root))
+        ids.update({p["joplin_id"]: path}) if "joplin_id" in p else rest.append(path)
+    return ids, rest
+
+
+def tree(root):
+    return {str(f.relative_to(root)): f.read_bytes() for f in root.rglob("*") if f.is_file() and ".git" not in f.relative_to(root).parts}
+
+
+def state(folder):
+    """Each name with its inode, size, times and hash."""
+    out = {}
+    for f in [folder, *sorted(folder.rglob("*"))]:
+        s = f.lstat()
+        out[str(f.relative_to(folder))] = (s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns, hashlib.sha256(f.read_bytes()).hexdigest() if f.is_file() else "")
+    return out
+
+
+def notebook(raw, i):
+    path = []
+    while i:
+        path.insert(0, raw["folder"][i]["title"])
+        i = raw["folder"][i]["parent_id"]
+    return path
+
+
+def fields(p):
+    """What a page holds, in the words of the raw export."""
+    return {"title": p["title"], "body": p["body"], "is_todo": str(int(p.get("todo", False))), "author": p.get("author", ""), "source_url": p.get("source", ""),
+            "todo_due": p.get("due", ""), "todo_completed": p.get("done", ""), "markup_language": str(p.get("markup", 1)),
+            "user_created_time": p["created"], "user_updated_time": p["updated"]}
+
+
+def exported(raw, note):
+    out = {k: note[k] for k in ("title", "body", "is_todo", "author", "source_url", "markup_language", "user_created_time", "user_updated_time")}
+    return {**out, **{k: iso(int(note[k])) if note[k] != "0" else "" for k in ("todo_due", "todo_completed")}}
+
+
+def wide(j):
+    """The made-up notes of spike 02: the texts and titles that break a round trip, and one of each kind that is left out."""
+    book = j.book("Book")
+    slash, lower, deep, twins = j.book("a/b: C++"), j.book("book"), j.book("Deep", j.book("Inner", book)), [j.book("Twin"), j.book("Twin")]
+    gone = j.book("Gone")
+    for body in ("", "\n", "\n\n text \n\n\n", "a\nb", "one\r\ntwo\r\n", "one\r\ntwo\nthree\rfour", "---\ntitle: other\njoplin_id: 0123\n---\ntext\n", "---\n", "---",
+                 "text\n\nid: 0123456789abcdef0123456789abcdef\ntype_: 1", "  text \t ", chr(0xFEFF) + "text", "a" + chr(0) + "b", "a" + chr(1) + chr(27) + chr(0x2028) + chr(0x85) + "b",
+                 E + E2, "<<<<<<< a\n=======\n>>>>>>> b\n", "$Id$", "0123456789abcde\n" * 65536):
+        j.note("body", body, book)
+    for title in ("Same name", "same NAME", "Same name", "caf" + E, "caf" + E2, "stra" + chr(0xDF) + "e", "strasse", "a/b\\c/../d", "..", "", "?!", "x" * 180, "x" * 179 + "y",
+                  chr(0x1F600) * 180, chr(0x6F22) * 180, "say \"hi\" 'there' \\ # not: a comment", "yes", "0123", "one\ntwo", "x\n---\ny", "tab\tbed", "'single'",
+                  "a" + chr(1) + chr(0x7F) + chr(0x85) + chr(0x2028) + chr(0xFEFF) + "b", "  t  ", "Index", "README", "Log", "CLAUDE", "Agents", "CON", "-rf", ".git"):
+        j.note(title, "text", book)
+    for at in (deep, slash, lower, *twins):
+        j.note("Same name", "text", at)
+    for more in ({}, {"todo_due": 1650000005678}, {"todo_completed": 1650000001234}, {"todo_completed": 1650000001234, "todo_due": 1650000001999}):
+        j.note("Finished", "text", book, is_todo=1, **more)
+    j.note("a note that was a to-do", "text", book, is_todo=0, todo_completed=1650000001234)
+    j.note("html", "<p>x</p>", book, markup_language=2)
+    j.note("author", "text", book, author="A: Writer \"x\"", source_url="https://example.invalid/a?b=c: d")
+    j.note("author", "text", book, author="one\ntwo")
+    j.note("zero", "text", book, user_created_time=0)
+    j.note("late", "text", book, user_updated_time=4102444800123)
+    placed = j.note("place", "text", book, latitude=52.12345678, longitude=13.5, altitude=3)
+    j.note("link", f"[t](:/{placed}#part)", book)
+    j.api("POST", f"/tags/{j.api('POST', '/tags', {'title': 'tag'})['id']}/notes", {"id": placed})
+    j.p.attach("x.bin", b"x")
+    trash = j.note("trash", "text", book)
+    j.note("in the trash", "text", gone)
+    j.api("DELETE", f"/folders/{gone}")
+    j.api("DELETE", f"/notes/{trash}")
+    j.change(j.note("conflict", "text", book), is_conflict=1)
+    j.change(j.note("no notebook", "text", book), parent_id="0123456789abcdef0123456789abcdef")
+    return j.note("encrypted", "text", book)
+
+
+@live
+def test_a_first_import_holds_what_joplins_own_export_holds(running, tmp_path):
+    kb = Kb(tmp_path / "kb")
+    root, encrypted = notes(kb), wide(running)
+    at_rest = running.copy(tmp_path / "wide")
+    # No sync is allowed here, so this row is made by hand, as Joplin's sync leaves it.
+    sql(at_rest, ("update notes set encryption_applied=1, encryption_cipher_text='JED01', title='', body='' where id=?", (encrypted,)))
+    before = state(at_rest.dir)
+    said = take(kb, at_rest)
+    assert state(at_rest.dir) == before  # not one byte, name or time of the profile moved
+    at_rest.export("raw", tmp_path / "raw")
+    raw = parse_raw(tmp_path / "raw")
+
+    ids, rest = pages(root)
+    assert set(ids) == set(raw["note"]) and rest == []
+    wrong = []
+    for i, path in ids.items():
+        p, note = page(root / path), raw["note"][i]
+        have, want = {**fields(p), "notebook": p["notebook"]}, {**exported(raw, note), "notebook": notebook(raw, note["parent_id"])}
+        wrong += [(path, k, want[k][:60], have[k][:60]) for k in want if have[k] != want[k]]
+    assert wrong == []
+    assert said["sum"] == {"new": len(ids), "trash": 2, "conflict": 1, "encrypted": 1, "no_notebook": 1}
+    assert (said["counts"]["compared"], said["counts"]["attachments"], said["counts"]["tags"], said["counts"]["coordinates"], said["counts"]["gone"]) == (len(ids), 1, 1, 1, 0)
+    assert said["commit"] == kb.git(root, "rev-parse", "HEAD").strip() and kb.git(root, "rev-list", "--count", "HEAD") == "2\n" and kb.git(root, "status", "--porcelain") == ""
+
+    # A name must hold on a disk that ignores letter case and Unicode form, and none may mean something else.
+    keys = [unicodedata.normalize("NFD", unicodedata.normalize("NFD", p).casefold()) for p in ids.values()]
+    assert len(keys) == len(set(keys)) and all(len(part.encode()) <= 140 for p in ids.values() for part in p.split("/"))
+    assert not {p.rsplit("/")[-1] for p in ids.values()} & {"index.md", "log.md", "readme.md", "agents.md", "claude.md"}
+    done = [p for p in ids.values() if "done" in page(root / p) and page(root / p).get("todo")]
+    assert len(done) == 2 and all(p.startswith("archive/book/") for p in done) and sum(p.startswith("archive/") for p in ids.values()) == 2
+
+    # What git keeps comes back whole, also for somebody whose git changes line ends.
+    for autocrlf in ("true", "input"):
+        kb.git(tmp_path, "-c", f"core.autocrlf={autocrlf}", "clone", "-q", root, tmp_path / autocrlf)
+        assert tree(tmp_path / autocrlf) == tree(root)
+    again = take(kb, at_rest)
+    assert again["commit"] is None and again["counts"]["same"] == len(ids) and again["counts"]["new"] == 0 and again["reports"] == []
+
+    # The next import does not write .gitattributes, and still keeps each byte where git is told to change line ends.
+    kb.git(root, "config", "core.autocrlf", "true")
+    sql(at_rest, "update notes set body = body || char(13, 10) || 'more' || char(13, 10) where encryption_applied = 0")
+    more = take(kb, at_rest)
+    assert more["counts"]["compared"] == more["counts"]["changed"] == len(ids) and kb.git(root, "status", "--porcelain") == ""
+
+
+@pytest.fixture
+def two(running, tmp_path):
+    """A base after a first import, and the ids of its notes by title."""
+    kb = Kb(tmp_path / "kb")
+    root = notes(kb)
+    work, home = running.book(f"Work {tmp_path.name}"), running.book(f"Home {tmp_path.name}")
+    n = {}
+
+    def add(*titles, **more):
+        for t in titles:
+            n[t] = running.note(t, f"first {SECRET}\n", work, **more)
+    return kb, root, work, home, n, add
+
+
+def body(path):
+    return page(path)["body"]
+
+
+def edit(path, old, new):
+    data = path.read_bytes()
+    assert old in data
+    path.write_bytes(data.replace(old, new))
+
+
+@live
+def test_edits_on_both_sides_and_a_second_import(running, two):
+    """The table of spike 02, on a profile whose server is running."""
+    kb, root, work, home, n, add = two
+    add("nothing", "J edits", "J renames", "J moves", "J deletes", "J deletes for good", "J only touches", "we edit", "we rename", "we move", "we delete", "we add a key",
+        "both edit", "both edit the same", "we edit, J deletes", "we delete, J edits", "we move, J edits", "we move, J moves", "J marks conflict", "open here", "lost its mark")
+    add("J finishes", is_todo=1)
+    settle(running.p)
+    first = take(kb, running.p)
+    start = {t: root / pages(root)[0][i] for t, i in n.items()}
+    w, h = start["nothing"].parent.name, f"home-{start['nothing'].parent.name[5:]}"
+    assert first["counts"]["compared"] == first["sum"]["new"] >= len(n)
+
+    running.change(n["J edits"], body="second\n")
+    running.change(n["J renames"], title="another title")
+    running.change(n["J moves"], parent_id=home)
+    running.api("DELETE", f"/notes/{n['J deletes']}")
+    running.api("DELETE", f"/notes/{n['J deletes for good']}", permanent=1)
+    running.change(n["J finishes"], todo_completed=1650000001234)
+    running.change(n["J only touches"], user_updated_time=1950000000000)
+    running.change(n["both edit"], body="theirs\n")
+    running.change(n["both edit the same"], body="agreed\n")
+    running.api("DELETE", f"/notes/{n['we edit, J deletes']}")
+    for t in ("we delete, J edits", "we move, J edits", "open here"):
+        running.change(n[t], body="second\n")
+    running.change(n["we move, J moves"], parent_id=home)
+    running.change(n["J marks conflict"], is_conflict=1)
+    added = running.note("J adds", "new", home)
+    clash = running.note("NOTHING", "new", work, user_created_time=1000)  # an older note wants a name that is in use
+
+    first_line = f"first {SECRET}".encode()
+    for t, old, new in (("we edit", first_line, b"ours"), ("both edit", first_line, b"ours"), ("both edit the same", first_line, b"agreed"),
+                        ("we edit, J deletes", first_line, b"ours"), ("we add a key", b"\njoplin_id", b"\ntags:\n  - x\njoplin_id"),
+                        ("J moves", b"\njoplin_id", b"\nmood: good\njoplin_id"),
+                        ("lost its mark", b'title: "lost its mark"', b"title: lost its mark")):
+        edit(start[t], old, new)
+    (root / "mine").mkdir()
+    for t in ("we move", "we move, J edits", "we move, J moves"):
+        start[t].rename(root / "mine" / start[t].name)
+    start["we rename"].rename(root / w / "my-own-name.md")
+    for t in ("we delete", "we delete, J edits"):
+        start[t].unlink()
+    put(root / w / "our-page.md", "no front matter\n")
+    kb.commit(root)
+    edit(start["open here"], first_line, b"open")
+
+    settle(running.p)
+    said = take(kb, running.p)
+    at, rest = pages(root)
+    P = lambda t: at.get(n[t])
+    assert P("nothing") == f"{w}/nothing.md" and body(root / P("nothing")) == f"first {SECRET}\n"
+    assert body(root / P("J edits")) == "second\n"
+    assert P("J renames") == f"{w}/j-renames.md" and page(root / P("J renames"))["title"] == "another title"
+    assert P("J moves") == f"{h}/j-moves.md" and not start["J moves"].exists() and b"\nmood: good\n" in (root / P("J moves")).read_bytes()
+    for t in ("J deletes", "J deletes for good", "J marks conflict"):
+        assert body(root / P(t)) == f"first {SECRET}\n"
+    assert P("J finishes") == f"archive/{w}/j-finishes.md"
+    assert page(root / P("J only touches"))["updated"] == iso(1950000000000)
+    assert at[added] == f"{h}/j-adds.md" and at[clash] == f"{w}/nothing-{clash[:8]}.md"
+    assert body(root / P("we edit")) == "ours\n" and P("we rename") == f"{w}/my-own-name.md" and P("we move") == "mine/we-move.md" and P("we delete") is None
+    assert b"\ntags:\n  - x\n" in (root / P("we add a key")).read_bytes() and (root / w / "our-page.md").read_text() == "no front matter\n"
+    assert body(root / P("both edit")) == "ours\n"
+    beside = [r for r in rest if r.startswith(f"{w}/both-edit.joplin-")]
+    assert [body(root / r) for r in beside] == ["theirs\n"]
+    assert body(root / P("both edit the same")) == "agreed\n" and not [r for r in rest if "both-edit-the-same" in r]
+    assert body(root / P("we edit, J deletes")) == "ours\n"
+    late = [r for r in rest if r.startswith(f"{w}/we-delete-j-edits.joplin-")]
+    assert [body(root / r) for r in late] == ["second\n"]
+    assert P("we move, J edits") == "mine/we-move-j-edits.md" and body(root / P("we move, J edits")) == "second\n" and P("we move, J moves") == "mine/we-move-j-moves.md"
+    assert body(root / P("open here")) == "open\n" and kb.git(root, "status", "--porcelain").split() == ["M", f"{w}/open-here.md"]
+    s = said["sum"]
+    assert (s["new"], s["changed"], s["ours"], s["both"], s["deleted"], s["uncommitted"], said["counts"]["gone"]) == (2, 8, 1, 2, 1, 1, 4)
+    reported = {r["page"].removeprefix("notes/"): r["message"] for r in said["reports"]}
+    assert set(reported) == {P(t) for t in ("both edit", "J deletes", "J deletes for good", "J marks conflict", "we edit, J deletes", "open here")} | set(late)
+    assert beside[0] in reported[P("both edit")]
+
+    kb.git(root, "checkout", "-q", "--", P("open here"))
+    third = take(kb, running.p)
+    assert third["counts"]["changed"] == 1 and third["counts"]["both"] == 0
+    fourth = take(kb, running.p)
+    assert fourth["commit"] is None and fourth["counts"]["both"] == 0 and kb.git(root, "status", "--porcelain") == ""
+
+    # What a person has dealt with does not come back, but a new version of it does.
+    for r in beside + late:
+        (root / r).unlink()
+    kb.commit(root)
+    assert take(kb, running.p)["commit"] is None
+    running.change(n["both edit"], body="theirs again\n")
+    running.change(n["we add a key"], body="second\n")
+    settle(running.p)
+    assert take(kb, running.p)["counts"]["both"] == 1
+    at, rest = pages(root)
+    assert [body(root / r) for r in rest if "both-edit.joplin-" in r] == ["theirs again\n"] and body(root / P("both edit")) == "ours\n"
+    assert b"\ntags:\n  - x\n" in (root / P("we add a key")).read_bytes() and body(root / P("we add a key")) == "second\n"
+
+    # Two pages with one id: the first by path is the note. A page that is deleted and not committed stays deleted.
+    put(root / "zz" / "copy.md", (root / P("we edit")).read_bytes())
+    start["nothing"].unlink()
+    said = take(kb, running.p)
+    assert [r["page"] for r in said["reports"] if "joplin_id" in r["message"]] == ["notes/zz/copy.md"] and not start["nothing"].exists() and said["counts"]["deleted"] == 3
+
+
+@live
+@pytest.mark.parametrize("at", ["before the hooks", "journal written", "branch moved", "page half written", "page written", "staging in place"])
+def test_a_kill_in_the_middle_of_an_import(running, two, at):
+    """It adds, changes and moves pages when it dies. A repeat ends in the same files as an import that nobody disturbed."""
+    kb, root, work, home, n, add = two
+    add("stays", "changes", "moves", "changes too")
+    settle(running.p)
+    take(kb, running.p)
+    calm = notes(kb, "calm")
+    take(kb, running.p, base="calm")
+    running.change(n["changes"], body="second\n")
+    running.change(n["changes too"], title="other")
+    running.change(n["moves"], parent_id=home)
+    running.note("added", "new\n", home)
+    settle(running.p)
+    flag = kb.folder / "paused"
+    p = subprocess.Popen([KB, "import", running.p.data, "notes"], env={**kb.env, "KB_PAUSE": f"{at}={flag}"}, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    wait_for(flag, p)
+    p.send_signal(signal.SIGKILL)
+    p.communicate()
+    flag.unlink()
+    said, whole = take(kb, running.p), take(kb, running.p, base="calm")
+    assert tree(root) == tree(calm) and kb.git(root, "rev-parse", "HEAD^{tree}") == kb.git(calm, "rev-parse", "HEAD^{tree}")
+    assert whole["counts"]["new"] == 1 and whole["counts"]["changed"] == 3 and said["counts"]["new"] in (0, 1)
+    assert kb.git(root, "status", "--porcelain") == "" and kb.git(root, "rev-list", "--count", "HEAD") == "3\n"
+    assert [f.name for f in (root / ".git/kb").iterdir()] == ["lock"] and not list((root / ".git").glob("*.lock"))
+
+
+@live
+def test_an_import_while_the_server_writes(running, two):
+    """Title and body of a note carry the same letter, so a read that mixes two moments shows."""
+    kb, root, work, home, n, add = two
+    ids = [running.note("a", "a" * 200_000, work) for _ in range(6)]
+    settle(running.p)
+    stop, wrote, failed = threading.Event(), [0], []
+
+    def writer():
+        while not stop.is_set():
+            letter = chr(98 + wrote[0] % 25)
+            try:
+                running.change(ids[wrote[0] % 6], title=letter, body=letter * 200_000)
+                wrote[0] += 1
+            except OSError as e:
+                failed.append(e)
+    thread = threading.Thread(target=writer)
+    thread.start()
+    try:
+        changed = 0
+        for _ in range(8):
+            said = take(kb, running.p)
+            changed += said["counts"]["changed"]
+            at = pages(root)[0]
+            for i in ids:
+                p = page(root / at[i])
+                assert set(p["body"]) == {p["title"]} and len(p["body"]) == 200_000
+    finally:
+        stop.set()
+        thread.join()
+    assert failed == [] and wrote[0] > 8 and changed > 0
+    settle(running.p)
+    take(kb, running.p)
+    rows = {r["id"]: r["title"] for r in running.copy(kb.folder / "tmp/after").rows("notes")}
+    assert {i: page(root / p)["title"] for i, p in pages(root)[0].items() if i in ids} == {i: rows[i] for i in ids}
+
+
+@rule
+def test_what_an_import_refuses(running, two, tmp_path):
+    kb, root, work, home, n, add = two
+    add(f"{SECRET} one")
+    p = running.copy(tmp_path / "rest")
+    db = p.data / "database.sqlite"
+
+    def refused(profile, base, code, *words):
+        before, commit = state(p.dir), kb.git(root, "rev-parse", "HEAD")
+        r = kb("import", profile, base, code=code)
+        assert r.out == "" and all(w in r.err for w in words) and SECRET.lower() not in r.err.lower(), r.err
+        assert state(p.dir) == before and kb.git(root, "rev-parse", "HEAD") == commit
+    refused(tmp_path, "notes", 2, "database.sqlite")
+    refused(p.data, "nowhere", 2)
+    for name, rules in (("with-index", 'index = "a.md"\n'), ("with-log", 'log = "a.md"\n')):
+        kb("add", kb.base(name, {"a.md": "x\n"}, rules=rules))
+        refused(p.data, name, 3)
+    kb("add", kb.base("theirs", {"a.md": "x\n"}), "--accept")
+    refused(p.data, "theirs", 3)
+    kb.git(root, "remote", "add", "origin", "https://example.invalid/x")
+    refused(p.data, "notes", 3, "--allow-remote")
+    assert take(kb, p, "--allow-remote")["commit"]
+    kb.git(root, "remote", "remove", "origin")
+
+    # A file that somebody left open stands in the way of the import: named without its title.
+    sql(p, "update notes set title = title || ' two', body = 'changed'")
+    hook = root / ".git/hooks/pre-commit"
+    put(hook, "#!/bin/sh\ngit diff --cached --name-only >&2\nexit 1\n")
+    hook.chmod(0o755)
+    refused(p.data, "notes", 3, "hook")
+    hook.unlink()
+
+    # A program that dies while it writes leaves a journal beside the database.
+    crash = ("import os,sqlite3,sys\nc=sqlite3.connect(sys.argv[1],isolation_level=None)\nc.execute('pragma cache_size=5')\nc.execute('pragma cache_spill=5')\nc.execute('begin')\n"
+             "c.execute(\"update notes set body=body||hex(zeroblob(200000))\")\nos._exit(0)")
+    subprocess.run(["python3", "-c", crash, db], check=True)
+    assert (p.data / "database.sqlite-journal").exists()
+    refused(p.data, "notes", 3, "Start Joplin")
+    con = sqlite3.connect(db)
+    con.execute("pragma journal_mode=wal")
+    con.close()
+    refused(p.data, "notes", 3, "WAL")
+
+
+@rule
+def test_hundreds_of_pages_land_at_once(running, two, tmp_path):
+    kb, root, work, home, n, add = two
+    p = running.copy(tmp_path / "rest")
+    con = sqlite3.connect(p.data / "database.sqlite")
+    con.execute("delete from notes")
+    columns = [r[1] for r in con.execute("pragma table_info(notes)") if r[1] not in ("id", "title", "body", "parent_id")]
+    con.close()
+    settled = running.note("row", "x", work)
+    source = running.copy(tmp_path / "row")
+    row = next(r for r in source.rows("notes") if r["id"] == settled)
+    con = sqlite3.connect(p.data / "database.sqlite")
+    con.execute("delete from notes")
+    con.executemany(f"insert into notes (id, title, body, parent_id, {', '.join(f'[{c}]' for c in columns)}) values (?, ?, ?, ?{', ?' * len(columns)})",
+                    [(f"{i:032x}", f"Note {i % 700}", f"text {i}\n" * 20, work, *(row[c] for c in columns)) for i in range(833)])
+    con.commit()
+    con.close()
+
+    def calls(**want):
+        trace = kb.folder / "trace"
+        trace.unlink(missing_ok=True)
+        said = take(kb, p, env={"GIT_TRACE2_EVENT": str(trace)})
+        assert {k: said["counts"][k] for k in want} == want and kb.git(root, "status", "--porcelain") == ""
+        return sum('"event":"start"' in line for line in trace.read_text().splitlines())
+    counts = [calls(new=833, compared=833)]
+    sql(p, "update notes set body = body || 'more' where rowid % 2", ("update notes set parent_id = ? where rowid % 5 = 0", (home,)))
+    changed = next(iter(sqlite3.connect(p.data / "database.sqlite").execute("select count(*) from notes where rowid % 2 or rowid % 5 = 0")))[0]
+    counts += [calls(changed=changed, same=833 - changed, compared=changed), calls(same=833)]
+    assert changed > 400 and max(counts) <= 50, counts
+    assert len(pages(root)[0]) == 833
+
+
+def back(profile, folder, name):
+    """Joplin's own import, and what its status then says."""
+    said = profile.run("batch", folder / name)
+    profile.export("raw", profile.dir / "raw")
+    return parse_raw(profile.dir / "raw"), said
+
+
+@live
+def test_the_way_back_into_an_empty_profile_and_one_in_use(running, tmp_path):
+    kb, j = Kb(tmp_path / "kb"), running
+    root = notes(kb)
+    book = j.book("Way back")
+    deep = j.book("a/b: C++", book)
+    target = j.note("target", "text\n", deep)
+    for title in ("C:\\new\\readme", "one\ntwo", "a\rb", "  t  ", "", "say \"hi\""):
+        j.note(title, "  body \r\n", book)
+    j.note("to do", "text", book, is_todo=1, todo_due=1650000005678, todo_completed=1650000001234, author="A: W", source_url="https://example.invalid/a")
+    j.note("html", f'<a href=":/{target}">t</a>', book, markup_language=2)
+    j.note("code", f"~~~\n[t](:/{target})\n~~~\n", book)
+    j.note("links", f"[t](:/{target}#part) and {target} as text [dead](:/{'0' * 32}) [web](https://example.invalid)\n", book)
+    p = j.copy(tmp_path / "rest")
+    sql(p, ("delete from notes where parent_id not in (?, ?)", (book, deep)))
+    take(kb, p)
+    put(root / "way-back/ours.md", "# Our own\n\n[t](a-b-c/target.md#part) [u](<a-b-c/target.md> \"x\") [r][d] `[t](a-b-c/target.md)` [out](../../x.md)\n\n[d]: a-b-c/target.md\n")
+    put(root / "top.md", "---\ntitle: Top\ntags: [x]\n---\ntext\n")
+    put(root / "archive/way-back/old.md", "old\n")
+    edit(root / "way-back/to-do.md" if (root / "way-back/to-do.md").exists() else root / "archive/way-back/to-do.md", b"\n---\ntext", b"\nmood: good\n---\nedited")
+    kb.commit(root)
+    here = {f: page(root / f) for f in pages(root)[0].values()}
+
+    before = tree(root)
+    said = kb.json("export", "notes", tmp_path / "out")
+    assert set(said) == {"folder", "counts", "reports"} and said["folder"] == str(tmp_path / "out") and said["counts"]["notes"] == len(here) + 3 and tree(root) == before
+    reports = {r["page"]: r["message"] for r in said["reports"]}
+    assert set(reports) == {"notes/way-back/links.md", "notes/way-back/ours.md", None} and "mood" in reports[None] and "0" * 32 in reports["notes/way-back/links.md"]
+    empty = Profile(tmp_path / "empty")
+    raw, told = back(empty, tmp_path / "out", "into-empty.txt")
+    stored = {r["id"]: r for r in empty.rows("notes")}  # the export cannot hold each title, and the rows can
+    assert len(stored) == said["counts"]["notes"] and re.search(rf"\b{len(stored)}\b", told)
+    by_title = {r["title"]: r for r in stored.values()}
+    assert len(by_title) == len(stored) and {r["source_application"] for r in stored.values()} == {"kb"}
+    top = next(f["title"] for f in raw["folder"].values() if not f["parent_id"])
+    assert re.fullmatch(r"From kb \d{4}-\d\d-\d\d \d{6}", top)
+    new = by_title["target"]["id"]
+    for f, want in here.items():
+        got = by_title[want["title"]]
+        assert notebook(raw, got["parent_id"]) == [top, *want["notebook"]], f
+        assert [iso(got["user_created_time"]), iso(got["user_updated_time"])] == [want["created"], want["updated"]], f
+        assert [got["is_todo"], got["author"], got["source_url"], got["markup_language"]] == [int(want.get("todo", 0)), want.get("author", ""), want.get("source", ""), want.get("markup", 1)], f
+        assert [iso(got[k]) if got[k] else None for k in ("todo_due", "todo_completed")] == [want.get("due"), want.get("done")], f
+        if want["title"] not in ("links", "html", "code"):
+            assert got["body"] == want["body"], f
+    links = by_title["links"]["body"]
+    assert f"[t](:/{new}#part) and {target} as text" in links and "[web](https://example.invalid)" in links
+    assert new not in by_title["code"]["body"]  # ours leaves code alone, and Joplin's import then makes up an id there too
+    assert by_title["html"]["body"] == f'<a href=":/{new}">t</a>'
+    ours = by_title["Our own"]["body"]
+    assert ours.startswith(f"# Our own\n\n[t](:/{new}#part) [u](<:/{new}> \"x\") [r][d] `[t](a-b-c/target.md)` [out](../../x.md)\n\n[d]: :/{new}\n"), ours
+    assert by_title["Top"]["body"] == "---\ntitle: Top\ntags: [x]\n---\ntext\n" and notebook(raw, by_title["Top"]["parent_id"]) == [top]
+    assert notebook(raw, by_title["old"]["parent_id"]) == [top, "way-back"]
+
+    # Into the profile they came from, only what is new or changed. The next import leaves the copies out, unless it is told.
+    said = kb.json("export", "notes", tmp_path / "some", "--changed")
+    assert said["counts"]["notes"] == 4 and said["counts"]["unchanged"] == len(here) - 1
+    old = {t: {r["id"]: r for r in p.rows(t)} for t in ("notes", "folders", "tags", "note_tags", "resources")}
+    _, told = back(p, tmp_path / "some", "into-used.txt")
+    now = {t: {r["id"]: r for r in p.rows(t)} for t in old}
+    assert all(now[t][i] == r for t in old for i, r in old[t].items()) and len(now["notes"]) == len(old["notes"]) + 4
+    assert re.search(r"From kb \d{4}-\d\d-\d\d \d{6}: 4 notes", told), told
+    said = take(kb, p)
+    assert said["counts"]["from_kb"] == 4 and said["commit"] is None
+    fresh = notes(kb, "fresh")
+    said = take(kb, empty, "--with-exported", base="fresh")
+    assert said["counts"]["new"] == len(stored) and take(kb, empty, base="fresh")["counts"]["same"] == len(stored) and len(pages(fresh)[0]) == len(stored)
+
+
+@rule
+def test_what_an_export_refuses_and_leaves_out(kb, tmp_path):
+    version = '---\ntitle: "T"\njoplin_version_of: 0123456789abcdef0123456789abcdef\njoplin_seen: 0123456789abcdef\n---\nx\n'
+    root = kb.base("w", {"a.md": "# A\n", "a.joplin-01234567.md": version, ".gitignore": "secret.md\n", "bad.md": b"caf\xe9\n"})
+    put(root / "secret.md", "x")
+    kb("add", root, "--accept")
+    (tmp_path / "there").mkdir()
+    for to, code in ((tmp_path / "there", 3), (root / "in", 3), (tmp_path / "no/where", 2), (tmp_path / 'a "b"', 3), (tmp_path / "it's", 3)):
+        assert kb("export", "w", to, code=code).out == ""
+    assert not (root / "in").exists() and list((tmp_path / "there").iterdir()) == []
+    said = kb.json("export", "w", "out")
+    assert (said["counts"]["notes"], said["counts"]["versions"]) == (1, 1) and [r["page"] for r in said["reports"]] == ["w/bad.md"]
+    assert sorted(f.suffix for f in (kb.folder / "out").iterdir()) == [".md", ".md", ".txt", ".txt"]
+
+
+@rule
+def test_what_they_print(running, two, tmp_path):
+    kb, root, work, home, n, add = two
+    add("one", "two")
+    p = running.copy(tmp_path / "rest")
+    trash = running.p
+    text = kb("import", p.data, "notes").out
+    assert "\x1b" not in text
+    rows = [int(m) for m in re.findall(r"^ *(\d+)  ", text, re.M)]
+    assert sum(rows[:-1]) == rows[-1] == len(p.rows("notes"))
+    edit(root / pages(root)[0][n["one"]], b"first", b"ours")
+    kb.commit(root)
+    sql(p, ("update notes set body = 'theirs' where id = ?", (n["one"],)))
+    lines = [cells(line)[0] for line in screen(kb, "import", p.data, "notes", env={"PH_PANE": "1"})]
+    assert {c[3] for c in lines[0]} == {DEEP} and NEON in {c[2] for c in lines[0]} and any(c[0] == "▲" for line in lines for c in line)
+    text = kb("export", "notes", "out").out
+    assert "\x1b" not in text and f'joplin batch "{kb.folder}/out/into-empty.txt"' in text and "File > Import > RAW" in text
+    lines = [cells(line)[0] for line in screen(kb, "export", "notes", "out2", env={"PH_PANE": "1"})]
+    assert {c[3] for c in lines[0]} == {DEEP}

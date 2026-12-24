@@ -44,7 +44,7 @@ pub fn list(root: &Path) -> Res<(Vec<String>, Option<Repo>)> {
 }
 
 /// Every file below a folder. Links to folders are not followed, so a loop does no harm.
-fn walk(root: &Path, rel: &str, skip: &dyn Fn(&str) -> bool) -> Vec<String> {
+pub fn walk(root: &Path, rel: &str, skip: &dyn Fn(&str) -> bool) -> Vec<String> {
     let mut out = vec![];
     for e in fs::read_dir(root.join(rel)).into_iter().flatten().flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
@@ -84,6 +84,12 @@ pub struct Link {
     pub listed: bool,
 }
 
+impl Link {
+    pub fn to(target: &str) -> Link {
+        Link { target: target.into(), line: 0, wiki: false, image: false, listed: false }
+    }
+}
+
 /// A paragraph, a list item or a table row, which may state a claim, or a heading, which only may hold a grade.
 #[derive(Default)]
 pub struct Block {
@@ -119,6 +125,7 @@ pub struct Page {
     pub links: Vec<Link>,
     pub blocks: Vec<Block>,
     joplin_id: Option<String>,
+    pub front: String,
 }
 
 #[derive(Serialize)]
@@ -169,7 +176,7 @@ fn one_line(text: &str) -> String {
 }
 
 /// One value of the front matter. Not all of YAML, only what stands behind a key at the top level.
-fn field(front: &str, key: &str) -> Option<String> {
+pub fn field(front: &str, key: &str) -> Option<String> {
     let mut lines = front.lines();
     let value = lines.find_map(|l| l.strip_prefix(key)?.strip_prefix(':'))?.trim();
     let value = match value.chars().next()? {
@@ -289,7 +296,7 @@ impl Page {
         let heading = Some(one_line(&heading)).filter(|h| !h.is_empty());
         let name = path.rsplit('/').next().unwrap_or(path);
         let title = field(&front, "title").or(heading).unwrap_or_else(|| name.strip_suffix(".md").unwrap_or(name).to_string());
-        Page { path: path.into(), title, raw, unread: None, links, blocks: b.all, joplin_id: field(&front, "joplin_id") }
+        Page { path: path.into(), title, raw, unread: None, links, blocks: b.all, joplin_id: field(&front, "joplin_id"), front }
     }
 
     pub fn row(&self, base: &Base) -> Row {

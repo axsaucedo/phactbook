@@ -28,7 +28,7 @@ def test_help_and_skill_name_only_what_exists(kb, commands):
     assert len(calls) > 3 * len(commands) and set(calls) == set(commands)
     for name, text in zip(commands, texts[2:]):
         part = re.search(rf"^### kb {name}\b.*?(?=^#|\Z)", texts[0], re.M | re.S)[0]
-        options = set(re.findall(r"--[a-z]+", text)) - {"--json", "--help"}
+        options = set(re.findall(r"--[a-z-]+", text)) - {"--json", "--help"}
         assert all(o in part for o in options), name
         for option in options:  # each is known to the program: what fails is the call, and never the option
             assert "unknown option" not in kb(name, "a", "b", option, "x", code=None, at=kb.folder / "home").err
