@@ -223,7 +223,10 @@ def test_killed_at_any_moment_with_its_git(w):
         except (ProcessLookupError, PermissionError):
             pass
         p.communicate()
-        w.run("write", "w/a.md", "--read", "0" * 40, "--log", "- x", code=3)  # refused, and repairs first
+        err = w.run("write", "w/a.md", "--read", "0" * 40, "--log", "- x", code=3)  # refused, and repairs first
+        if (w.dir / "HEAD.lock").exists():  # ADR-002: git was killed too and left it empty, so it is named and a person deletes it
+            assert "HEAD.lock" in err and (w.dir / "HEAD.lock").read_bytes() == b""
+            (w.dir / "HEAD.lock").unlink()
         seen.add(w.landed(**what))
         w.sound()
     assert seen <= {"all", "none"}
@@ -395,7 +398,7 @@ def test_somebody_commits_while_we_build(w):
 @live
 def test_somebody_stages_a_file_while_we_build(w):
     def act():
-        put(w.root / "other.md", "FOREIGN\n")
+        put(w.root / "other.md", "# other\nFOREIGN\n")
         w.git("add", "other.md")
         put(w.root / "other.md", "# other\n")  # so the staging area alone holds it
     assert while_held(w, "journal written", act)[0] == 0
