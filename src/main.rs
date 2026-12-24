@@ -1,6 +1,7 @@
 //! kb: knowledge bases of Markdown pages, for a person and for agents.
 mod add;
 mod base;
+mod change;
 mod check;
 mod find;
 mod git;
@@ -8,6 +9,7 @@ mod log;
 mod look;
 mod out;
 mod pages;
+mod write;
 
 use base::{Config, World};
 use look::Tone;
@@ -51,12 +53,13 @@ impl Command {
 pub const CODES: &str =
     "Exit codes: 0 done, 1 a finding that is an error or a search without a result, 2 a wrong call or an error, 3 refused and nothing changed.";
 
+/// What every command that writes gives.
+const WRITES: &str = "`page`, `commit` (or null), `branch`, `folder`, `repaired` (the page of a killed write, put right first, or null)";
+
 /// Every command with its help. The help and the skill are printed from here.
+#[rustfmt::skip]
 pub const COMMANDS: &[Command] = &[
-    Command {
-        name: "add",
-        args: "PATH",
-        words: (1, 1),
+    Command { name: "add", args: "PATH", words: (1, 1), run: add::add,
         help: "register a folder, or propose rules for one that has no kb.toml",
         options: &[
             ("--accept", "", "take the proposed rules and keep them in the config"),
@@ -64,65 +67,64 @@ pub const COMMANDS: &[Command] = &[
             ("--name", "NAME", "the name of the base, else that of its folder"),
             ("--notes", "", "make it the base for quick notes"),
         ],
-        json: "`name`, `path`, `rules` (what kb.toml holds or would hold), `counts` (what is behind them), `accepted`",
-        run: add::add,
-    },
-    Command {
-        name: "remove",
-        args: "NAME",
-        words: (1, 1),
+        json: "`name`, `path`, `rules`, `counts` (what is behind them), `accepted`" },
+    Command { name: "remove", args: "NAME", words: (1, 1), run: remove,
         help: "forget a base, and leave its folder alone",
         options: &[],
-        json: "`name`, `path`",
-        run: remove,
-    },
-    Command {
-        name: "bases",
-        args: "",
-        words: (0, 0),
+        json: "`name`, `path`" },
+    Command { name: "bases", args: "", words: (0, 0), run: bases,
         help: "list the registered bases",
         options: &[],
-        json: "a list of `name`, `path`, `own` (whether kb may write there), `notes`, `rules`",
-        run: bases,
-    },
-    Command {
-        name: "pages",
-        args: "[BASE]",
-        words: (0, 1),
+        json: "a list of `name`, `path`, `own` (whether kb may write there), `notes`, `rules`" },
+    Command { name: "pages", args: "[BASE]", words: (0, 1), run: list_pages,
         help: "list the pages of a base, or of all, with their titles",
-        options: &[("--all", "", "also the pages in archive/")],
-        json: "a list of `page` (the id that every command takes), `base`, `path`, `title`, `archived`. Archived pages are in it",
-        run: list_pages,
-    },
-    Command {
-        name: "show",
-        args: "PAGE",
-        words: (1, 1),
+        options: &[
+            ("--all", "", "also the pages in archive/"),
+        ],
+        json: "a list of `page` (the id that every command takes), `base`, `path`, `title`, `archived`" },
+    Command { name: "show", args: "PAGE", words: (1, 1), run: show,
         help: "a page with its version, its links and its backlinks",
         options: &[],
-        json: "`page`, `base`, `path`, `title`, `archived`, `text`, `version`, `links` (`target` as written, `page` or null, `line`), `backlinks` (`page`, `line`)",
-        run: show,
-    },
-    Command {
-        name: "check",
-        args: "[BASE...]",
-        words: (0, usize::MAX),
-        help: "what breaks the rules of a base, or of all: exit 1 on a broken link or a rewritten log",
+        json: "`page`, `base`, `path`, `title`, `archived`, `text`, `version`, `links` (`target` as written, `page` or null, `line`), `backlinks` (`page`, `line`)" },
+    Command { name: "check", args: "[BASE...]", words: (0, usize::MAX), run: run_check,
+        help: "what breaks the rules of a base, or of all",
         options: &[],
-        json: "a list of `base`, `file`, `line`, `rule`, `severity` (error or note), `message`",
-        run: run_check,
-    },
-    Command {
-        name: "find",
-        args: "WORD...",
-        words: (1, usize::MAX),
+        json: "a list of `base`, `file`, `line`, `rule`, `severity` (error or note), `message`" },
+    Command { name: "find", args: "WORD...", words: (1, usize::MAX), run: find::find,
         help: "the pages that hold every word, in any letter case. A quoted phrase is one word",
-        options: &[("--base", "BASE", "search one base and not all, also -b")],
-        json: "a list of `page`, `base`, `path`, `title`, `archived`, `matches` (`line`, `text`: the first line for each word)",
-        run: find::find,
-    },
-    Command { name: "skill", args: "", words: (0, 0), help: "the skill that teaches an agent all this", options: &[], json: "one text", run: skill },
-    Command { name: "help", args: "[COMMAND]", words: (0, 1), help: "this list, or one command", options: &[], json: "one text", run: help },
+        options: &[
+            ("--base", "BASE", "search one base and not all, also -b"),
+        ],
+        json: "a list of `page`, `base`, `path`, `title`, `archived`, `matches` (`line`, `text`: the first line for each word)" },
+    Command { name: "write", args: "PAGE", words: (1, 1), run: change::write,
+        help: "add or change a page in one commit, with its text from standard input",
+        options: &[
+            ("--read", "VERSION", "the version you read"),
+            ("--new", "", "the page is not there yet"),
+            ("--index", "LINE", "its line in the index"),
+            ("--log", "LINE", "the line for the log"),
+        ],
+        json: WRITES },
+    Command { name: "history", args: "PAGE", words: (1, 1), run: change::history,
+        help: "the commits that changed a page, newest first",
+        options: &[],
+        json: "a list of `commit`, `date`, `author`, `subject`" },
+    Command { name: "diff", args: "PAGE [COMMIT]", words: (1, 2), run: change::diff,
+        help: "the uncommitted change of a page, else its last commit or the one named",
+        options: &[],
+        json: "`page`, `commit` (or null when it is not committed), `diff`" },
+    Command { name: "undo", args: "PAGE [COMMIT]", words: (1, 2), run: change::undo,
+        help: "take back what a commit, by default the last one, did to a page and its index line",
+        options: &[],
+        json: WRITES },
+    Command { name: "skill", args: "", words: (0, 0), run: skill,
+        help: "the skill that teaches an agent all this",
+        options: &[],
+        json: "one text" },
+    Command { name: "help", args: "[COMMAND]", words: (0, 1), run: help,
+        help: "this list, or one command",
+        options: &[],
+        json: "one text" },
 ];
 
 pub struct Args {
