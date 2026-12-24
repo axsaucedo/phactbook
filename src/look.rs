@@ -119,7 +119,7 @@ fn mix(a: Rgb, b: Rgb, part: f32) -> Rgb {
 fn shade(tone: Tone, neon: bool, place: usize) -> Rgb {
     match tone {
         Tone::Plain => ON_GROUND,
-        Tone::Glow if neon => NEON,
+        Tone::Glow | Tone::Link if neon => NEON,
         Tone::Glow => {
             let at = (place % SPAN) as f32 / SPAN as f32 * 3.0;
             mix(TURN[at as usize], TURN[(at as usize + 1) % 3], at.fract())

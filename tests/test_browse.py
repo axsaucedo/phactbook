@@ -486,6 +486,19 @@ def test_the_exact_colours(sea, open_):
 
 
 @pytest.mark.rule
+def test_in_ph_no_letter_turns_its_colour_itself(sea, open_):
+    t = open_(sea, "open", "sea/index", PH_PANE="p1")
+    left, _ = t.columns()[-1]
+    y = next(y for y in range(30) if "Tide, Moon" in t.screen.display[y])
+    link, heading = t.screen.buffer[y][left + 4], t.screen.buffer[1][left + 2]
+    assert "Tide".find(link.data) >= 0 and (link.fg, link.underscore) == (NEON, True)
+    assert (heading.data, heading.fg, heading.underscore) == ("S", NEON, False)
+    t.press("n", "b", "\x1b", "c", "j", "\x1b", "/", *"moon", "\r", "n", "?")
+    assert not re.search(rb"168;112;255|0;176;255|255;94;135", t.raw)
+    assert b"168;112;255" in open_(sea, "open", "sea/index").raw
+
+
+@pytest.mark.rule
 def test_no_row_is_wasted_and_a_long_title_is_whole_on_the_last(kb, open_):
     title = "A title that is much too long for the narrow column in the middle of the window"
     kb("add", kb.base("a", {f"{n:02}.md": f"# {title} {n}\n\nx\n" for n in range(40)}, rules=""))
