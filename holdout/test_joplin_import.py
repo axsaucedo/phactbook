@@ -38,7 +38,7 @@ def test_a_first_import_is_what_joplin_exports(box, harbor, still):
     assert notes.changed() == {".gitattributes", *(p.path for p in pages.values())} and notes.clean()
 
 
-@pytest.mark.live
+@pytest.mark.rule
 def test_a_second_import_changes_nothing(box, harbor, still):
     notes = Notes(box)
     out = box.kb("import", still.data, "notes")
@@ -174,7 +174,7 @@ c.execute("update notes set body = body || 'half a write'")
 os._exit(0)"""
 
 
-@pytest.mark.live
+@pytest.mark.rule
 @pytest.mark.parametrize("state", ["crashed", "wal", "wal and open"])
 def test_a_database_that_must_not_be_read(box, still, state):
     """Reading would show half a write, or would leave files beside the database. A refusal leaves both sides alone."""

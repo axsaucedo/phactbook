@@ -103,7 +103,7 @@ def test_a_new_note_gives_way_to_a_name_in_use(week, harbor):
     assert week.now["clash"].path == f"yard/quiet-{harbor.ids['clash'][:8]}.md" and week.now["clash"].fields() == week.truth("clash")
 
 
-@pytest.mark.live
+@pytest.mark.rule
 def test_what_changed_here_stays(week, harbor):
     ours = {"we edit": "yard/we-edit.md", "we rename": "yard/a name of ours.md", "we move": "mine/we-move.md", "we add a key": "yard/we-add-a-key.md"}
     for k, path in ours.items():
@@ -129,7 +129,7 @@ def test_a_change_on_both_sides_loses_neither(week, harbor, key):
         assert {**now.head, "joplin_seen": ""} == {**was.head, "joplin_seen": ""} and now.seen == other.seen != was.seen
 
 
-@pytest.mark.live
+@pytest.mark.rule
 def test_what_left_joplin_stays_here(week, harbor):
     for k in ("J trashes", "J wipes", "J marks conflict", "in the old shed", "we edit, J trashes"):
         path = week.now[k].path
@@ -146,7 +146,7 @@ def test_a_page_with_uncommitted_words_is_left_alone(week, harbor):
     assert "FOREIGN" not in week.notes.git("log", "--all", "-p", "--no-color", "--format=")
 
 
-@pytest.mark.live
+@pytest.mark.rule
 def test_the_counts_and_the_commit_of_the_week(week, harbor):
     each = week.second.each()
     assert sum(each.values()) == len(week.rows)
