@@ -1,0 +1,16 @@
+[package]
+name = "kb"
+version = "0.1.0"
+edition = "2024"
+description = "Knowledge bases of Markdown pages, checked, for a person and for agents"
+publish = false
+
+[dependencies]
+pulldown-cmark = { version = "0.13.6", default-features = false }
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.9"
+
+[profile.release]
+strip = true
