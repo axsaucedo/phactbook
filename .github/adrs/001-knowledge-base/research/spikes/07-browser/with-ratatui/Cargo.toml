@@ -1,0 +1,15 @@
+[package]
+name = "with-ratatui"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
+unicode-segmentation = "1"
+unicode-width = "0.2"
+
+[profile.release]
+strip = true
+
+[workspace]
