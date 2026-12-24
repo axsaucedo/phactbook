@@ -3,10 +3,12 @@ use crate::{
     Args, CODES, COMMANDS, Command,
     add::{Added, as_toml},
     base::Rules,
+    change::{Diff, Version},
     check::Finding,
     find::Found,
-    look::{Cell, Screen, Tone, cell, glow, plain, quiet},
+    look::{Cell, Screen, Tone, cell, glow, markdown, plain, quiet},
     pages::{Row, Shown},
+    write::Landed,
 };
 use regex::RegexBuilder;
 use serde::Serialize;
@@ -17,11 +19,22 @@ fn put(text: &str) {
     let _ = stdout().write_all(text.as_bytes()).and_then(|()| stdout().flush());
 }
 
+/// serde leaves some control characters as they are, and some terminals obey them. Outside of a string there are none.
+fn safe(json: String) -> String {
+    let safe = |c: char| match c {
+        '\x7f'..='\u{9f}' | '\u{2028}' | '\u{2029}' | '\u{feff}' => format!("\\u{:04x}", c as u32),
+        c => c.to_string(),
+    };
+    json.chars().map(safe).collect()
+}
+
 pub fn json(value: &impl Serialize) {
-    let text = serde_json::to_string_pretty(value).expect("plain data always becomes JSON");
-    // serde leaves these as they are, and some terminals obey them. Outside of a string there are none.
-    let safe = |c: char| if ('\x7f'..='\u{9f}').contains(&c) { format!("\\u{:04x}", c as u32) } else { c.to_string() };
-    put(&(text.chars().map(safe).collect::<String>() + "\n"));
+    put(&(safe(serde_json::to_string_pretty(value).expect("plain data always becomes JSON")) + "\n"));
+}
+
+/// A text as JSON writes it, which YAML reads too.
+pub fn quoted(text: &str) -> String {
+    safe(serde_json::Value::from(text).to_string())
 }
 
 fn screen() -> Screen {
@@ -63,7 +76,7 @@ pub fn text(text: &str, as_json: bool) {
         return json(&text);
     }
     let mut s = screen();
-    s.text(text);
+    s.text(text, markdown());
     put(&s.out);
 }
 
@@ -95,6 +108,63 @@ pub fn bases(rows: &[BaseRow], as_json: bool) {
     put(&s.out);
 }
 
+fn place(l: &Landed) -> String {
+    let commit = l.commit.as_ref().map_or("nothing is committed".into(), |c| format!("commit {}", short(c)));
+    format!("{commit} on {} in {}", l.branch, l.folder.display())
+}
+
+fn short(commit: &str) -> &str {
+    commit.get(..12).unwrap_or(commit)
+}
+
+pub fn landed(l: &Landed, why: &str, as_json: bool) {
+    if as_json {
+        return json(l);
+    }
+    let mut s = screen();
+    s.title(&[glow(&l.page), plain(if l.commit.is_some() { "is committed" } else { "has no new commit" })]);
+    if !why.is_empty() {
+        s.prose(Tone::Note, why);
+    }
+    s.prose(Tone::Quiet, &place(l));
+    put(&s.out);
+}
+
+pub fn history(page: &str, rows: &[Version], as_json: bool) {
+    if as_json {
+        return json(&rows);
+    }
+    let mut s = screen();
+    if s.terminal {
+        s.title(&[glow(page), plain(many(rows.len(), "commit"))]);
+    }
+    let row =
+        |v: &Version| vec![glow(short(&v.commit)), quiet(v.date.get(..16).unwrap_or(&v.date).replace('T', " ")), quiet(&v.author), plain(&v.subject)];
+    s.table(&rows.iter().map(row).collect::<Vec<_>>(), 0, true);
+    put(&s.out);
+}
+
+pub fn diff(d: &Diff, as_json: bool) {
+    if as_json {
+        return json(d);
+    }
+    let mut s = screen();
+    if s.terminal {
+        let from = d.commit.as_ref().map_or("not committed".into(), |c| format!("commit {}", short(c)));
+        s.title(&[glow(&d.page), plain(from)]);
+    }
+    let mut inside = false;
+    s.text(&d.diff, |line| {
+        inside |= line.starts_with("@@");
+        match line.chars().next() {
+            Some('+') if inside => Tone::Glow,
+            Some(' ') => Tone::Plain,
+            _ => Tone::Quiet,
+        }
+    });
+    put(&s.out);
+}
+
 pub fn removed(name: &str, path: &str, as_json: bool) {
     if as_json {
         return json(&serde_json::json!({ "name": name, "path": path }));
@@ -105,7 +175,7 @@ pub fn removed(name: &str, path: &str, as_json: bool) {
     put(&s.out);
 }
 
-pub fn added(a: &Added, landed: Option<&str>, as_json: bool) {
+pub fn added(a: &Added, landed: Option<&Landed>, as_json: bool) {
     if as_json {
         return json(a);
     }
@@ -130,7 +200,7 @@ pub fn added(a: &Added, landed: Option<&str>, as_json: bool) {
     s.line(&[glow("What is behind it")]);
     s.table(&why.into_iter().map(|(what, n)| vec![quiet(what), plain(n)]).collect::<Vec<_>>(), 2, true);
     if let Some(landed) = landed {
-        s.prose(Tone::Plain, &format!("kb.toml is written: {landed}"));
+        s.prose(Tone::Plain, &format!("kb.toml is written: {}", place(landed)));
     }
     if !a.accepted {
         s.prose(Tone::Plain, "--accept keeps these rules in the config of kb, and --accept --own writes them into the folder and commits them.");
@@ -194,7 +264,7 @@ pub fn show(p: &Shown, as_json: bool) {
     let mut s = screen();
     s.title(&[glow(&p.row.page), plain(&p.row.title)]);
     s.line(&[quiet(format!("version {}", p.version))]);
-    s.text(&p.text);
+    s.text(&p.text, markdown());
     if !p.links.is_empty() {
         s.title(&[glow("links"), plain(p.links.len())]);
         let row = |l: &crate::pages::ShownLink| vec![quiet(l.line), plain(&l.target).path(), quiet(l.page.as_deref().unwrap_or("-")).path()];

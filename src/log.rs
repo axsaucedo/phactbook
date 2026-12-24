@@ -36,25 +36,6 @@ struct History {
     broke: Vec<(String, HashSet<Vec<u8>>)>,
 }
 
-/// Contents of many files as stored, so that no filter for line ends plays a part.
-fn blobs(repo: &Repo, names: &[String]) -> Res<Vec<Option<Vec<u8>>>> {
-    let raw = git::run(&repo.top, &["cat-file", "--batch"], names.join("\n").as_bytes())?.stdout;
-    let (mut out, mut at) = (vec![], 0);
-    while out.len() < names.len() {
-        let end = raw[at..].iter().position(|b| *b == b'\n').ok_or_else(|| wrong("git cat-file stopped early"))? + at;
-        let head = String::from_utf8_lossy(&raw[at..end]).into_owned();
-        at = end + 1;
-        if head.ends_with(" missing") {
-            out.push(None);
-            continue;
-        }
-        let size: usize = head.rsplit(' ').next().and_then(|n| n.parse().ok()).ok_or_else(|| wrong(format!("git cat-file says {head}")))?;
-        out.push(Some(raw.get(at..at + size).ok_or_else(|| wrong("git cat-file stopped early"))?.to_vec()));
-        at += size + 1;
-    }
-    Ok(out)
-}
-
 /// Walks the versions, oldest first. A commit whose log holds all that its parents needed takes their place. One that lost a
 /// line does not count, and what its parents needed stays needed, so that putting the lines back clears the finding.
 fn walk(repo: &Repo, path: &str, tip: &str, since: Option<&str>) -> Res<History> {
@@ -69,7 +50,7 @@ fn walk(repo: &Repo, path: &str, tip: &str, since: Option<&str>) -> Res<History>
     let text = String::from_utf8_lossy(&r.stdout).into_owned();
     let rows: Vec<Vec<&str>> = text.lines().map(|l| l.split(' ').collect()).collect();
     let names: Vec<String> = rows.iter().map(|r| r[0]).chain(since).map(|c| format!("{c}:{path}")).collect();
-    let mut blobs = blobs(repo, &names)?;
+    let mut blobs: Vec<_> = git::blobs(&repo.top, &names, None)?.into_iter().map(|b| b.map(|(_, raw)| raw)).collect();
     let mut start = BTreeMap::new();
     if let Some(since) = since {
         start.insert(since.to_string(), Rc::new(lines(&blobs.pop().flatten().unwrap_or_default(), true)));

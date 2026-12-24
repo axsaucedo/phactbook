@@ -1,5 +1,5 @@
 //! What a base is: its rules, the config that lists the bases, and which base a name or a folder means.
-use crate::{Fail, Res, git, git::Repo, pages, refused, wrong};
+use crate::{Fail, Res, git, git::Repo, pages, refused, write, wrong};
 use serde::{Deserialize, Serialize};
 use std::{
     cell::{OnceCell, RefCell},
@@ -177,6 +177,8 @@ pub struct Base {
     pub folders: RefCell<HashMap<PathBuf, Arc<HashMap<String, bool>>>>,
     pub files: OnceCell<Vec<(String, String)>>,
     pub joplin: OnceCell<HashMap<String, String>>,
+    /// A page that is not on disk and is treated as if it were.
+    pub imagined: Option<String>,
 }
 
 impl Base {
@@ -185,7 +187,7 @@ impl Base {
         let (pages, repo) = pages::list(root)?;
         let (name, root) = (name.to_string(), root.to_path_buf());
         let (folders, files, joplin) = Default::default();
-        let base = Base { name, root, rules, own, repo, pages, folders, files, joplin };
+        let base = Base { name, root, rules, own, repo, pages, folders, files, joplin, imagined: None };
         base.validate()?;
         Ok(base)
     }
@@ -236,7 +238,7 @@ impl Base {
     }
 
     /// Whether a commit of HEAD's history had this file. A log that was deleted is a finding and not a typo.
-    fn ever(&self, path: &str) -> Res<bool> {
+    pub fn ever(&self, path: &str) -> Res<bool> {
         let Some(repo) = &self.repo else { return Ok(false) };
         if !Path::new(path).components().all(|c| matches!(c, Component::Normal(_))) {
             return Ok(false);
@@ -274,7 +276,74 @@ impl World {
 
     pub fn load(&self, place: &Place) -> Res<Base> {
         let stored = place.entry.and_then(|i| self.config.bases[i].rules.as_ref());
-        Base::load(&place.name, &place.root, stored).map_err(|f| Fail { message: format!("{}: {}", place.name, f.message), ..f })
+        let base = Base::load(&place.name, &place.root, stored).map_err(|f| Fail { message: format!("{}: {}", place.name, f.message), ..f })?;
+        base.repo.iter().for_each(write::notice);
+        Ok(base)
+    }
+
+    /// The base that a page's name leads to, with the path in it. The page need not be there.
+    fn aim(&self, word: &str) -> Option<(Place, String)> {
+        if let Some((name, path)) = word.split_once('/')
+            && let Some(place) = self.named(name)
+        {
+            return Some((place, path.into()));
+        }
+        let here = self.here.clone()?;
+        let path = pages::fold(&self.cwd, word).strip_prefix(&here.root).ok()?.to_string_lossy().into_owned();
+        Some((here, path))
+    }
+
+    /// Repairs what a killed write left where this page may lie, and says which page it was.
+    pub fn repair(&self, word: &str) -> Res<Option<String>> {
+        let places = self.aim(word).map(|(place, _)| place).into_iter().chain(self.here.clone());
+        places.map(|p| write::repair(&p.root)).find(|r| !matches!(r, Ok(None))).unwrap_or(Ok(None))
+    }
+
+    /// A page as page() finds it, and by its full name also one that is gone.
+    pub fn known(&self, word: &str) -> Res<(Base, String)> {
+        let failed = match self.page(word) {
+            Err(f) => f,
+            found => return found,
+        };
+        if let Some((place, path)) = self.aim(word) {
+            let base = self.load(&place)?;
+            for path in [format!("{path}.md"), path].into_iter().filter(|p| p.ends_with(".md")) {
+                if base.ever(&path)? {
+                    return Ok((base, path));
+                }
+            }
+        }
+        Err(failed)
+    }
+
+    /// The place of a page that is not there yet.
+    pub fn fresh(&self, word: &str) -> Res<(Base, String)> {
+        let (place, mut path) = self.aim(word).ok_or_else(|| wrong(format!("{word} lies in no base. Name it BASE/PATH")))?;
+        if !path.ends_with(".md") {
+            path += ".md";
+        }
+        if path.split('/').any(|part| part.is_empty() || part.starts_with('.') || part.chars().any(char::is_control)) {
+            return Err(wrong(format!("{word} cannot be the name of a page")));
+        }
+        let base = self.load(&place)?;
+        let file = base.root.join(&path);
+        let taken = |why: String| Err(refused(format!("{}/{path}: {why}", base.name)));
+        let folder = file.ancestors().skip(1).find(|a| fs::symlink_metadata(a).is_ok()).unwrap_or(&base.root);
+        // The disk may take two spellings for one folder, and git never does.
+        if !folder.is_dir() || folder.canonicalize().ok().as_deref() != Some(folder) {
+            return taken(format!("{} is no folder of this name", folder.display()));
+        }
+        let name = folder_name(&file);
+        for other in fs::read_dir(file.parent().unwrap_or(folder)).into_iter().flatten().flatten() {
+            let other = other.file_name().to_string_lossy().into_owned();
+            if other.to_lowercase() == name.to_lowercase() {
+                return taken(format!("{other} is there already. Read it, and write with --read VERSION"));
+            }
+        }
+        if git::ask(&base.root, &["check-ignore", "-q", "--", &path])?.is_some() {
+            return taken("git ignores it".into());
+        }
+        Ok((base, path))
     }
 
     /// All registered bases. The one you stand in is the checkout you stand in.
@@ -379,7 +448,8 @@ fn place(config: &Config, dir: &Path) -> Res<Option<Place>> {
             && other.common == here.common
             && other.top != here.top
         {
-            spots.push((i, here.top.join(other.prefix.trim_end_matches('/')), false));
+            // Joining an empty path would put a slash at the end.
+            spots.push((i, here.top.join(other.prefix).components().collect(), false));
         }
         spots.push((i, path, true));
     }
