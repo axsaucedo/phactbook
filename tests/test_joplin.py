@@ -50,8 +50,14 @@ class Joplin:
     def copy(self, folder):
         """The same profile at rest, for the client's own commands and for SQL."""
         settle(self.p)
-        shutil.copytree(self.p.dir, folder)
-        return Profile(folder, new=False)
+        # The server still writes a little, so SQLite copies the database and not the file system.
+        shutil.copytree(self.p.dir, folder, ignore=shutil.ignore_patterns("database.sqlite*"))
+        copy = Profile(folder, new=False)
+        source, target = sqlite3.connect(f"file:{self.p.data}/database.sqlite?mode=ro", uri=True, timeout=10), sqlite3.connect(copy.data / "database.sqlite")
+        source.backup(target)
+        source.close()
+        target.close()
+        return copy
 
 
 def sql(profile, *statements):
