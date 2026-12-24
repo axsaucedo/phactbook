@@ -393,6 +393,17 @@ def test_somebody_commits_while_we_build(w):
 
 
 @live
+def test_somebody_stages_a_file_while_we_build(w):
+    def act():
+        put(w.root / "other.md", "FOREIGN\n")
+        w.git("add", "other.md")
+        put(w.root / "other.md", "# other\n")  # so the staging area alone holds it
+    assert while_held(w, "journal written", act)[0] == 0
+    assert w.landed() == "all"
+    w.sound([("staged", "other.md")])
+
+
+@live
 @pytest.mark.parametrize("at", ["before the branch moves", "branch moved", "index half written"])
 def test_somebody_edits_the_index_and_the_log_meanwhile(w, at):
     def act():
