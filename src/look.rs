@@ -1,4 +1,5 @@
 //! The look of all that kb draws: phactory's neon in a pane of ph, where its shader lights it, and its three colours by place elsewhere.
+use ratatui::style::{Color, Modifier, Style};
 use std::{io::IsTerminal, os::fd::AsFd};
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
@@ -13,12 +14,22 @@ const SPAN: usize = 56;
 const GROUND: Rgb = (16, 8, 28);
 const ON_GROUND: Rgb = (222, 212, 240);
 const QUIET: Rgb = (138, 120, 172);
+/// The row that is chosen.
+const CHOSEN: Rgb = (50, 34, 77);
+/// Greener than the deep neon, or the shader would take a block of code for it.
+const CODE: Rgb = (34, 40, 66);
+/// A line at rest in ph. Elsewhere it is the turning colour at half.
+const REST: Rgb = (84, 64, 120);
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Default, PartialEq)]
 pub enum Tone {
+    #[default]
     Plain,
     Glow,
     Quiet,
+    /// Thin lines inside a page.
+    Faint,
+    Link,
     /// The three states, and nothing else has these colours: an error, something that waits for a person, all well.
     Error,
     Note,
@@ -34,7 +45,7 @@ pub struct Cell {
 }
 
 /// Text from pages, names and git, for one line. A control character would steer the terminal or break the list, so it is shown.
-fn visible(text: &str) -> String {
+pub fn visible(text: &str) -> String {
     let show = |c: char| match c as u32 {
         n @ 0..=31 => char::from_u32(0x2400 + n).unwrap_or('?').to_string(),
         127 => '\u{2421}'.to_string(),
@@ -62,6 +73,10 @@ impl Cell {
         Cell { path: true, ..self }
     }
 
+    pub fn into_text(self) -> String {
+        self.text
+    }
+
     pub fn cut(&self, width: usize) -> Cell {
         if self.text.width() <= width {
             return self.clone();
@@ -81,7 +96,7 @@ impl Cell {
     }
 }
 
-fn wrap(text: &str, width: usize) -> Vec<String> {
+pub fn wrap(text: &str, width: usize) -> Vec<String> {
     let mut lines = vec![String::new()];
     for word in text.split(' ') {
         let line = lines.last_mut().expect("it begins with one");
@@ -93,6 +108,123 @@ fn wrap(text: &str, width: usize) -> Vec<String> {
         }
     }
     lines
+}
+
+fn mix(a: Rgb, b: Rgb, part: f32) -> Rgb {
+    let mix = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * part).round() as u8;
+    (mix(a.0, b.0), mix(a.1, b.1), mix(a.2, b.2))
+}
+
+/// The colour of a tone at a place, which is its column and its row added up.
+fn shade(tone: Tone, neon: bool, place: usize) -> Rgb {
+    match tone {
+        Tone::Plain => ON_GROUND,
+        Tone::Glow if neon => NEON,
+        Tone::Glow => {
+            let at = (place % SPAN) as f32 / SPAN as f32 * 3.0;
+            mix(TURN[at as usize], TURN[(at as usize + 1) % 3], at.fract())
+        }
+        Tone::Quiet => QUIET,
+        Tone::Faint => REST,
+        Tone::Link => TURN[0],
+        Tone::Error => (255, 92, 92),
+        Tone::Note => (251, 183, 41),
+        Tone::Good => (41, 201, 121),
+    }
+}
+
+/// What lies under a letter in the browser.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub enum Under {
+    #[default]
+    Nothing,
+    Code,
+    Deep,
+}
+
+/// How a piece of text looks in the browser.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub struct Ink {
+    pub tone: Tone,
+    pub under: Under,
+    pub how: Modifier,
+}
+
+impl Ink {
+    pub fn new(tone: Tone) -> Ink {
+        Ink { tone, ..Ink::default() }
+    }
+    pub fn how(self, more: Modifier) -> Ink {
+        Ink { how: self.how | more, ..self }
+    }
+    pub fn on(self, under: Under) -> Ink {
+        Ink { under, ..self }
+    }
+}
+
+/// The colours of the browser.
+#[derive(Default)]
+pub struct Skin {
+    color: bool,
+    neon: bool,
+}
+
+impl Skin {
+    pub fn new() -> Skin {
+        let set = |name| std::env::var_os(name).is_some_and(|v| !v.is_empty());
+        Skin { color: !set("NO_COLOR"), neon: set("PH_PANE") }
+    }
+
+    /// In ph the ground is that of the pane.
+    fn ground(&self) -> Color {
+        if self.neon || !self.color { Color::Reset } else { rgb(GROUND) }
+    }
+
+    pub fn style(&self, ink: Ink, place: usize) -> Style {
+        let style = Style::new().add_modifier(ink.how);
+        if !self.color {
+            return if ink.under == Under::Deep { style.reversed() } else { style };
+        }
+        let ground = match ink.under {
+            Under::Nothing => self.ground(),
+            Under::Code => rgb(CODE),
+            Under::Deep if self.neon => rgb(NEON_DEEP),
+            Under::Deep => rgb(mix(GROUND, shade(Tone::Glow, false, place), 0.25)),
+        };
+        style.fg(rgb(shade(ink.tone, self.neon, place))).bg(ground)
+    }
+
+    /// The ground of the chosen row, of which only a part has come so far.
+    pub fn chosen(&self, part: f32) -> Style {
+        match (self.color, part) {
+            (false, p) if p >= 0.5 => Style::new().reversed(),
+            (false, _) => Style::new(),
+            _ => Style::new().bg(rgb(mix(if self.neon { (0, 0, 0) } else { GROUND }, CHOSEN, part))),
+        }
+    }
+
+    /// A line round a column: at half, and in full when the column has the focus.
+    pub fn line(&self, focus: f32, place: usize) -> Style {
+        if !self.color {
+            return Style::new().add_modifier(if focus >= 0.5 { Modifier::BOLD } else { Modifier::DIM });
+        }
+        let glow = shade(Tone::Glow, self.neon, place);
+        Style::new().fg(rgb(mix(if self.neon { REST } else { mix(GROUND, glow, 0.45) }, glow, focus))).bg(self.ground())
+    }
+
+    /// What lies under a popup, at 45%.
+    pub fn behind(&self, style: Style) -> Style {
+        let dim = |c: Option<Color>| match c {
+            Some(Color::Rgb(r, g, b)) => Some(rgb(mix(if self.neon { (0, 0, 0) } else { GROUND }, (r, g, b), 0.45))),
+            c => c,
+        };
+        let style = Style { fg: dim(style.fg), bg: dim(style.bg), ..style };
+        if self.color { style } else { style.add_modifier(Modifier::DIM) }
+    }
+}
+
+fn rgb((r, g, b): Rgb) -> Color {
+    Color::Rgb(r, g, b)
 }
 
 /// Builds what one command prints. In a pipe it only joins the texts.
@@ -120,20 +252,7 @@ impl Screen {
     }
 
     fn color(&self, tone: Tone, x: usize) -> Option<Rgb> {
-        Some(match tone {
-            Tone::Plain => return None,
-            Tone::Glow if self.neon => NEON,
-            Tone::Glow => {
-                let at = ((x + self.row) % SPAN) as f32 / SPAN as f32 * 3.0;
-                let (a, b) = (TURN[at as usize], TURN[(at as usize + 1) % 3]);
-                let mix = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * at.fract()).round() as u8;
-                (mix(a.0, b.0), mix(a.1, b.1), mix(a.2, b.2))
-            }
-            Tone::Quiet => QUIET,
-            Tone::Error => (255, 92, 92),
-            Tone::Note => (251, 183, 41),
-            Tone::Good => (41, 201, 121),
-        })
+        Some(shade(tone, self.neon, x + self.row)).filter(|_| tone != Tone::Plain)
     }
 
     fn paint(&mut self, cells: &[Cell], ground: Option<Rgb>) {

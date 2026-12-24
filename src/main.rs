@@ -1,6 +1,7 @@
 //! kb: knowledge bases of Markdown pages, for a person and for agents.
 mod add;
 mod base;
+mod browse;
 mod check;
 mod find;
 mod git;
@@ -8,6 +9,7 @@ mod log;
 mod look;
 mod out;
 mod pages;
+mod render;
 
 use base::{Config, World};
 use look::Tone;
@@ -121,6 +123,20 @@ pub const COMMANDS: &[Command] = &[
         json: "a list of `page`, `base`, `path`, `title`, `archived`, `matches` (`line`, `text`: the first line for each word)",
         run: find::find,
     },
+    Command {
+        name: "open",
+        args: "[PAGE]",
+        words: (0, 1),
+        help: "the browser, for a person at a terminal, as 'kb' alone",
+        options: &[],
+        json: "none",
+        run: |a| {
+            if a.json {
+                return Err(wrong("the browser prints no JSON. 'kb show PAGE --json' does"));
+            }
+            browse::open(a.words.first().map(String::as_str))
+        },
+    },
     Command { name: "skill", args: "", words: (0, 0), help: "the skill that teaches an agent all this", options: &[], json: "one text", run: skill },
     Command { name: "help", args: "[COMMAND]", words: (0, 1), help: "this list, or one command", options: &[], json: "one text", run: help },
 ];
@@ -182,8 +198,9 @@ fn run() -> Res<i32> {
     match chosen {
         Some(c) if wants_help => out::help(Some(c), args.json),
         None if wants_help => out::help(None, args.json),
-        // An agent must not hang in a full-screen program, and the browser is not built yet.
         None if args.json => return Err(wrong("name a command. 'kb help' lists them")),
+        None if browse::terminals() => return browse::open(None),
+        // An agent must not hang in a full-screen program.
         None => {
             out::help(None, false);
             return Ok(2);
