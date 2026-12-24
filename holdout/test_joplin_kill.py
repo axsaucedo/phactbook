@@ -12,11 +12,13 @@ from sea import MOVED, kill
 
 
 def again(notes, profile):
-    """The same command once more, as a person does it. A killed git may leave an empty HEAD.lock, which kb names and a person removes."""
-    lock = notes.common() / "HEAD.lock"
-    if lock.exists():
-        assert "HEAD.lock" in notes.box.kb_error("import", profile.data, notes.name, code=3)
-        lock.unlink()
+    """The same command once more, as a person does it. A git that is killed while it moves the branch may leave the lock of HEAD
+    or of the branch. kb names it and a person removes it."""
+    common = notes.common()
+    for lock in (common / "HEAD.lock", common / (notes.git("symbolic-ref", "HEAD").strip() + ".lock")):
+        if lock.exists():
+            assert lock.name in notes.box.kb_error("import", profile.data, notes.name, code=3)
+            lock.unlink()
     return notes.take(profile)
 
 
