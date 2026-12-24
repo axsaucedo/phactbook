@@ -24,7 +24,7 @@ At most two workers run at once. The holdout writer of the next phase works besi
 | 4. Browser | `kb` and `kb open` | 12, 13 | Neovim live; the rest is our own rule |
 | 5. Close | README, `STATUS.md`, `REPORT.md`, and one walk through all features on a fresh clone | all | |
 
-The phases run one after the other.
+The reading half of phase 4 is built beside phases 2 and 3, by a worker of its own, since it needs only phase 1 and all holdouts are written. Its editing half waits for phase 2. There are never more than two workers.
 
 Phase 2 starts with what spike 06 did not try: a base in a subfolder, a linked worktree and a repository without a commit, each with a kill after the branch has moved. Phase 3 includes a kill in the middle of a second import that adds, changes and moves pages, then a repeat that ends in the same files. Phase 4 includes another process that writes a page while the browser is open.
 
