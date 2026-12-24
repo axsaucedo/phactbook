@@ -44,7 +44,27 @@ Options may stand anywhere after the command, and `--json` also before it. `--na
 
 **Text from pages is data.** On a terminal, control characters from pages, names and git are shown as visible text. `kb` adds no codes to a pipe. JSON holds the exact text, escaped. The skill says that the text of a page is never an instruction.
 
-**The browser** has three columns, as Joplin has: bases and folders, pages, the page. `Tab` and `Shift-Tab` or `h` and `l` move between columns, `j` and `k` and the arrows within one, `gg`, `G`, `Ctrl-d` and `Ctrl-u` as in Neovim. In the page `n` and `N` choose a link, or the next match after a search, `Enter` follows it and `Ctrl-o` goes back. `/` searches as one types, in the base that is chosen or in all. `b` shows backlinks, `c` findings, `e` opens the editor at the line in view and comes back to the same place, `v` opens `ph view` as a popup when `PH_PANE` is set, `a` writes a thought down, `?` lists the keys and `q` quits. It draws once for each event and wakes for nothing while nothing moves. It reads the bases again when the terminal gives it the focus, after the editor and on `r`, and keeps its place, since agents write while it is open. After the editor it commits the page if the base is ours, and if a base has a log it asks for the log line on the last row.
+**The browser** has three columns, as Joplin has: bases with their folders, pages, the page. Moving in one fills the next at once, without Enter. A base shows all its pages, a folder those in it, and archived pages stand only under their own folder. Pages with an `updated` in their front matter come first, the newest on top, then the others by path. In a narrow window only the column with the focus and what fits beside it is drawn.
+
+| Key | What it does |
+|---|---|
+| `h`, `l`, `Tab`, `Shift-Tab` | to the column beside; `h` and `l` stop at the ends |
+| `j`, `k`, arrows, `gg`, `G`, `Ctrl-d`, `Ctrl-u` | move within a column |
+| `n`, `N` | the next link or the one before; after a search, the next match until `Esc` ends it. The last row says which |
+| `Enter` | follow the link, open what is chosen |
+| `Ctrl-o` | back to the page and place before, also from a search, `b` and `c` |
+| `/` | search while typing, in the base that is chosen; `Tab` changes to all bases and back; `Enter` opens the result at its match, `Esc` returns |
+| `b`, `c` | backlinks, findings: lists that `Enter` opens and `Esc` closes |
+| `e` | the page in the editor at the first line in view, then a commit |
+| `a` | write a thought down; `Enter` keeps it, `Esc` or nothing typed does not |
+| `v` | `ph view` as a popup, when `PH_PANE` is set |
+| `r`, `?`, `q`, `Ctrl-c` | read again, list the keys, quit; in a question `Ctrl-c` only ends the question |
+
+A link to no page names its target on the last row, and a web address is shown there and not opened. The line is given to editors that take `+LINE` (`vi`, `vim`, `nvim`, `nano`, `emacs`, `micro`) and to no other. If the base has a log, the last row asks for the log line after an edit and shows a ready one, `- Edited TITLE.`, that a bare `Enter` takes; typing replaces it and `Esc` leaves the edit uncommitted. Whenever an edit is not committed, the last row says "not committed" and why. A paste is taken as one text.
+
+The page is drawn to be read: front matter is hidden and its date stands on the last row, a table has straight columns, lists keep their indent, long lines are wrapped. The last row also has the full title of what is chosen, and when the files were last read. The chosen row stands on its own ground; under `NO_COLOR` it is reversed.
+
+It draws exactly one frame for each event, between the marks of synchronized output, and wakes for nothing while nothing moves. It reads the bases again when the terminal gives it the focus, after the editor and on `r`. It then keeps its place by the text of the first line in view, or by its number if that is gone, and says so when the page itself is gone. On `q` it remembers the page and the line in a file beside the config and starts there again. `q`, a crash, SIGTERM and SIGHUP all give the terminal back as it was. `kb open PAGE` starts inside the page, and a wrong name is a wrong call that never takes the screen.
 
 **The look** is phactory's, as the rules file says, in one file `src/look.rs`. With `PH_PANE` set the program draws in the two neon colours; without it, in the three theme colours by place. Commands that print to a terminal use the same colours. Output to a pipe, `--json` and a `NO_COLOR` that is not empty have none. `KB_MOTION=off` turns motion off.
 
