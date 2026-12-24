@@ -189,8 +189,19 @@ pub fn repair(folder: &Path) -> Res<Option<String>> {
 pub fn land(repo: &Repo, folder: &Path, mut plan: impl FnMut(&str) -> Res<Plan>) -> Res<Landed> {
     let (store, repaired) = Store::open(repo)?;
     for _ in 0..8 {
+        // A rebase leaves the branch, so what git is busy with is the better reason.
+        let busy = [
+            ("rebase-merge", "rebase"),
+            ("rebase-apply", "rebase"),
+            ("MERGE_HEAD", "merge"),
+            ("CHERRY_PICK_HEAD", "cherry-pick"),
+            ("REVERT_HEAD", "revert"),
+        ];
+        if let Some((_, what)) = busy.iter().find(|(name, _)| repo.dir.join(name).exists()) {
+            return Err(refused(format!("a {what} is in progress in {}", repo.top.display())));
+        }
         let Some(branch) = git::ask(&repo.top, &["symbolic-ref", "-q", "--short", "HEAD"])? else {
-            return Err(refused(format!("{} is on no branch, so a commit there would get lost", repo.top.display())));
+            return Err(refused(format!("{} is on no branch (HEAD is detached), so a commit there would get lost", repo.top.display())));
         };
         let head = git::ask(&repo.top, &["rev-parse", "-q", "--verify", "HEAD"])?.unwrap_or_default();
         let built = plan(&head).and_then(|p| Ok((p.name.clone(), store.build(&head, p)?)));
@@ -253,11 +264,6 @@ impl Store {
     }
 
     fn build(&self, head: &str, plan: Plan) -> Res<Built> {
-        for name in ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply"] {
-            if self.repo.dir.join(name).exists() {
-                return Err(refused(format!("git is in the middle of something here ({name})")));
-            }
-        }
         let Plan { name, message, changes, edits } = plan;
         let paths: Vec<&String> = changes.iter().map(|c| &c.path).chain(edits.iter().map(|e| &e.path)).collect();
         if let Some(p) = paths.iter().find(|p| p.contains('\n')) {

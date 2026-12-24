@@ -83,7 +83,7 @@ fn index_edit(base: &Base, head: &str, page: &str, line: Option<String>) -> Res<
         return Ok(None);
     }
     if [staged, &disk].into_iter().any(|t| base.line_of(index, t, page) != was) {
-        return Err(refused(format!("the index line of {page} has changes that are not committed")));
+        return Err(refused(format!("the index line of {page} in {index} has changes that are not committed")));
     }
     let after = if was.is_none() { base.last_line_beside(index, text, page) } else { None };
     Ok(Some(Edit { path, was, line, after, day: None }))
@@ -95,7 +95,7 @@ pub fn write(a: &Args) -> Res<i32> {
         return Err(wrong("say either --new, or --read VERSION with the version that 'kb show PAGE --json' gives"));
     }
     if version.is_some_and(|v| !matches!(v.len(), 40 | 64) || !v.bytes().all(|b| b.is_ascii_hexdigit())) {
-        return Err(wrong("--read takes the full version that 'kb show PAGE --json' gives"));
+        return Err(refused("--read takes the full version that 'kb show PAGE --json' gives, and this is none"));
     }
     let (listed, said) = (line(a, "--index")?, line(a, "--log")?);
     let mut body = vec![];
@@ -141,7 +141,7 @@ fn plan(base: &Base, page: &str, verb: &str, changes: Vec<Change>, edits: [Optio
 
 fn done(mut landed: Landed, repaired: Option<String>, a: &Args) -> Res<i32> {
     landed.repaired = repaired.or(landed.repaired);
-    out::landed(&landed, a.json);
+    out::landed(&landed, "", a.json);
     Ok(0)
 }
 
@@ -226,6 +226,9 @@ pub fn undo(a: &Args) -> Res<i32> {
     if base.rules.log.as_ref() == Some(&page) {
         return Err(refused("the log only grows, so nothing in it is taken back"));
     }
+    if versions(&base, &page)?.is_empty() {
+        return Err(refused(format!("no commit has touched {}/{page} yet, so there is nothing to take back", base.name)));
+    }
     let (commit, path) = (commit(&base, &page, a.words.get(1))?, base.in_repo(&page));
     let index = base.rules.index.clone().filter(|i| *i != page);
     let at = |p: &str| [format!("{commit}:{p}"), format!("{commit}^:{p}")];
@@ -248,7 +251,7 @@ pub fn undo(a: &Args) -> Res<i32> {
         }
         let held = held.get(1).and_then(|b| base.line_of(index.as_ref()?, &b.as_ref()?.1, &page));
         if now != before && held != now {
-            return Err(refused(format!("the index line of {page} changed since {short}")));
+            return Err(refused(format!("the index line of {page} in {} changed since {short}", index.as_deref().unwrap_or_default())));
         }
         let edit = if now == before { None } else { index_edit(&base, head, &page, before.clone())? };
         let old = fs::read(base.root.join(&page)).ok().map(|raw| git::version(&repo.top, &raw)).transpose()?;
@@ -264,7 +267,7 @@ pub fn note(a: &Args) -> Res<i32> {
     let title = first.chars().take(100).collect::<String>().trim_end().to_string();
     let world = World::new()?;
     let place = world.all().into_iter().find(|p| p.entry.is_some_and(|i| world.config.bases[i].notes));
-    let place = place.ok_or_else(|| refused("no base takes notes yet. 'kb add PATH --notes' makes one do so"))?;
+    let place = place.ok_or_else(|| refused("no base takes notes yet. 'kb add --notes PATH' makes one do so"))?;
     let repaired = crate::write::repair(&place.root)?;
     let base = world.load(&place)?;
     let repo = ours(&base)?;
@@ -312,7 +315,7 @@ pub fn edit(a: &Args) -> Res<i32> {
     // As git does it: a shell reads the name, which may hold options and quotes.
     let end = Command::new("sh").arg("-c").arg(format!("{editor} \"$@\"")).arg(&editor).arg(&file).status();
     if !end.as_ref().is_ok_and(|s| s.success()) {
-        return Err(wrong(format!("the editor {editor} failed, and nothing is committed")));
+        return Err(wrong(format!("the editor {editor} failed, and nothing of {}/{page} is committed", base.name)));
     }
     let after = read()?;
     let log = if base.own { log_edit(&base, said) } else { Ok(None) };
@@ -329,20 +332,31 @@ pub fn edit(a: &Args) -> Res<i32> {
     } else {
         String::new()
     };
-    if !why.is_empty() {
-        out::say(Tone::Note, &why);
+    let stays = |why: &str| {
+        if a.json {
+            out::say(Tone::Note, why);
+        }
         let branch = top.map_or(Ok(None), |top| git::ask(top, &["symbolic-ref", "-q", "--short", "HEAD"]))?.unwrap_or_default();
-        return done(Landed { page: format!("{}/{page}", base.name), commit: None, branch, folder: base.root, repaired: None }, repaired, a);
+        let folder = base.root.clone();
+        out::landed(&Landed { page: format!("{}/{page}", base.name), commit: None, branch, folder, repaired: repaired.clone() }, why, a.json);
+        Ok(0)
+    };
+    if !why.is_empty() {
+        return stays(&why);
     }
-    let log = log?;
+    let (log, mut late) = (log?, false);
     let landed = land(ours(&base)?, &base.root, |head| {
         if held(head)? != first {
+            late = true;
             return Err(refused(format!("somebody has written {page} meanwhile. Your text is on disk and not committed")));
         }
         let change = Change { path: path.clone(), old: None, new: Some(after.clone()), saved: true };
         Ok(plan(&base, &page, "edit", vec![change], [None, log.clone()]))
-    })?;
-    done(landed, repaired, a)
+    });
+    match landed {
+        Err(f) if late => stays(&f.message),
+        landed => done(landed?, repaired, a),
+    }
 }
 
 /// Writes kb.toml into the folder of a base that has none, and commits this one file.

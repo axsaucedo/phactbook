@@ -432,11 +432,20 @@ def test_a_merge_is_in_progress(w):
     w.git("commit", "-qam", "side")
     w.git("checkout", "-q", "main")
     w.git("merge", "-q", "--no-ff", "--no-commit", "side")
-    assert "MERGE_HEAD" in w.run(*NEW, code=3)
+    assert "a merge" in w.run(*NEW, code=3)
     assert (w.dir / "MERGE_HEAD").exists()
     w.git("merge", "--abort")
+    put(w.root / "a.md", "main\n")
+    w.git("commit", "-qam", "main")
+    for what, *more in (["rebase"], ["cherry-pick"], ["revert", "HEAD~1"]):
+        if what == "revert":
+            put(w.root / "a.md", "more\n")
+            w.git("commit", "-qam", "more")
+        w.git(what, *(more or ["side"]), ok=False)
+        assert f"a {what}" in w.run(*NEW, code=3)
+        w.git(what, "--abort")
     w.git("checkout", "-q", "--detach")
-    w.run(*NEW, code=3)
+    assert "detached" in w.run(*NEW, code=3)
     assert w.landed() == "none"
 
 
@@ -519,11 +528,13 @@ def test_what_is_refused(w):
                  ["w/a.md", "--new", "--index", "- [A](a.md)", *more], ["w/A.md", "--new", "--index", "- [A](A.md)", *more],
                  ["w/ignored.md", "--new", "--index", "- [I](ignored.md)", *more], ["w/ignored2.md", "--new", "--index", "- [I](ignored2.md)", *more],
                  ["w/untracked.md", "--new", "--index", "- [U](untracked.md)", *more], ["w/untracked.md", "--read", w.version("untracked.md"), *more],
-                 ["w/log.md", "--read", w.version("log.md"), *more], ["w/a.md", "--read", "0" * 40, *more]):
+                 ["w/log.md", "--read", w.version("log.md"), *more], ["w/a.md", "--read", "0" * 40, *more],
+                 ["w/a.md", "--read", v[:12], *more], ["w/a.md", "--read", "x", *more]):
         w.run("write", *call, code=3)
     index = (w.root / "index.md").read_text()
     put(w.root / "index.md", index.replace("first", "FOREIGN"))
-    assert "index line" in w.run("write", "w/a.md", "--read", v, "--index", "- [A](a.md) x", *more, code=3)
+    said = w.run("write", "w/a.md", "--read", v, "--index", "- [A](a.md) x", *more, code=3)
+    assert "index line" in said and "index.md" in said
     w.run("write", "w/a.md", "--read", v, *more)  # without --index that line is no matter
     assert w.commits() == 2
 
@@ -531,7 +542,7 @@ def test_what_is_refused(w):
 @rule
 def test_a_wrong_call(w):
     v = w.version("a.md")
-    for call in (["w/new.md"], ["w/a.md", "--new", "--read", v], ["w/a.md", "--read", v[:12]], ["w/a.md", "--read", "x"], ["w/nowhere.md", "--read", v],
+    for call in (["w/new.md"], ["w/a.md", "--new", "--read", v], ["w/nowhere.md", "--read", v],
                  ["w/../out.md", "--new"], ["w/.hidden.md", "--new"], ["w/a.md", "--read", v, "--log", " "], ["w/a.md", "--read", v, "--log", "a\nb"],
                  ["w/new.md", "--new", "--index", ""], []):
         w.run("write", *call, code=2)
@@ -615,7 +626,10 @@ def test_undo_is_refused_when_the_index_line_changed_since(w):
     w.run("write", "w/a.md", "--read", w.version("a.md"), "--index", "- [A](a.md) OURS", "--log", SAID)
     put(w.root / "index.md", w.head("index.md").replace("OURS", "theirs"))
     w.git("commit", "-qam", "line")
-    assert "index line" in w.run("undo", "w/a.md", code=3)
+    said = w.run("undo", "w/a.md", code=3)
+    assert "index line" in said and "index.md" in said
+    put(w.root / "never.md", "x\n")
+    assert "never.md" in w.run("undo", "w/never.md", code=3)
     w.run("undo", "w/log.md", code=3)
 
 

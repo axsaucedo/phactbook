@@ -175,7 +175,9 @@ fn field(front: &str, key: &str) -> Option<String> {
     let value = match value.chars().next()? {
         '"' => {
             let end = value.rfind('"').filter(|e| *e > 0)?;
-            serde_json::from_str(&value[..=end]).unwrap_or_else(|_| value[1..end].to_string())
+            let exact = serde_json::from_str::<String>(&value[..=end]).unwrap_or_else(|_| value[1..end].to_string());
+            // A tab is part of a title. A line break is not, since a title is shown on one line.
+            return Some(exact.lines().map(str::trim).collect::<Vec<_>>().join(" ").trim().to_string()).filter(|v| !v.is_empty());
         }
         '\'' => value[1..].rsplit_once('\'')?.0.replace("''", "'"),
         '|' | '>' => lines.take_while(|l| l.starts_with(' ') || l.is_empty()).map(str::trim).collect::<Vec<_>>().join(" "),

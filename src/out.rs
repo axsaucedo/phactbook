@@ -117,12 +117,15 @@ fn short(commit: &str) -> &str {
     commit.get(..12).unwrap_or(commit)
 }
 
-pub fn landed(l: &Landed, as_json: bool) {
+pub fn landed(l: &Landed, why: &str, as_json: bool) {
     if as_json {
         return json(l);
     }
     let mut s = screen();
     s.title(&[glow(&l.page), plain(if l.commit.is_some() { "is committed" } else { "has no new commit" })]);
+    if !why.is_empty() {
+        s.prose(Tone::Note, why);
+    }
     s.prose(Tone::Quiet, &place(l));
     put(&s.out);
 }
