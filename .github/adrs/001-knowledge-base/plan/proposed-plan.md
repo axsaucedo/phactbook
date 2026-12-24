@@ -1,6 +1,6 @@
 # Plan
 
-Status: proposed.
+Status: accepted 2026-12-24, by the orchestrator after a separate review.
 
 Five phases. Each ends in something that works, on main. The feature numbers are those of the research page.
 
@@ -17,13 +17,18 @@ At most two workers run at once. The holdout writer of the next phase works besi
 
 | Phase | Ends in | Features | Outside truth |
 |---|---|---|---|
-| 1. Read and check | `kb add`, `bases`, `pages`, `show`, `find`, `check`, `skill`; the Makefile with `setup`, `build`, `run`, `test`, `lint`, `count`, `holdout`; the look of printed output | 3 to 9 | lychee and ripgrep live on the wiki, on phactory's `kb/` and on made-up bases; zk's recorded list; git |
+| 1a. Read and check | `kb add`, `remove`, `bases`, `pages`, `show`, `check`; the Makefile with `setup`, `build`, `run`, `test`, `lint`, `count`, `holdout` | 3 to 7, 9 | lychee and ripgrep live on the wiki, on phactory's `kb/` and on made-up bases; zk's recorded list; git |
+| 1b. Search and look | `kb find`, `help`, `skill`; the look of printed output | 8 | ripgrep live; the colours are the owner's rule |
 | 2. Write | `kb write`, `history`, `diff`, `undo`, `note`, `edit`, and repair after a kill | 10, 11, 14 | git for what landed; real SIGKILL at each named point |
 | 3. Joplin | `kb import`, `kb export` | 1, 2 | Joplin's client live on throwaway profiles |
 | 4. Browser | `kb` and `kb open` | 12, 13 | Neovim live; the rest is our own rule |
 | 5. Close | README, `STATUS.md`, `REPORT.md`, and one walk through all features on a fresh clone | all | |
 
-Phases 3 and 4 may run side by side, since both need only phase 2.
+The phases run one after the other.
+
+Phase 2 starts with what spike 06 did not try: a base in a subfolder, a linked worktree and a repository without a commit, each with a kill after the branch has moved. Phase 3 includes a kill in the middle of a second import that adds, changes and moves pages, then a repeat that ends in the same files. Phase 4 includes another process that writes a page while the browser is open.
+
+`make run` and every check set `HOME` and `KB_CONFIG` to folders in `./tmp`, so nothing writes the owner's config. `make lint` looks for forbidden names in `Cargo.lock` and in the programs that `src/` starts.
 
 ## What makes a gate fail
 
