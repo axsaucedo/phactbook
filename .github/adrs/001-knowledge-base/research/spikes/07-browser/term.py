@@ -135,6 +135,7 @@ class Term:
     def close(self):
         if self.p.poll() is None:
             os.killpg(self.p.pid, signal.SIGKILL)
-            self.p.wait()
+            # Read on: macOS does not let a program finish ending while its output lies unread.
+            self.end()
         os.close(self.master)
         os.close(self.slave)

@@ -116,7 +116,8 @@ def neovim_and_back(t):
     t.press("\r", "\t")
     before = t.text()
     t.send("e")
-    t.see("Line 2500 leads to")
+    # Not text that our own page shows too: keys typed before Neovim reads them go to our program.
+    t.see("01-long.md")
     # In the status line and not with :echo, which a later redraw of Neovim's start wipes.
     t.send(":set ls=2 stl=at-%l-%{$HOME==#'" + home + "'}-end\r")
     t.wait(lambda: re.search(r"at-\d+-[01]-end", t.text()), "the answer from Neovim")

@@ -22,9 +22,13 @@ for p, t in terms.items():
     while t.pump(0):
         pass
     (cpu0, rss0), sent = before[p]
+    wrote = len(t.raw) - sent
     cpu1, rss1 = used(t)
     t.send("q")
     # The exact total comes from the kernel when the program ends. ps shows hundredths only.
-    _, _, r = os.wait4(t.p.pid, 0)
-    print(f"{os.path.basename(p)}: ps CPU {cpu0} then {cpu1}, RSS {rss0} then {rss1} KB, wrote {len(t.raw) - sent} bytes while idle; "
+    pid = 0
+    while not pid:
+        t.pump(0.1)
+        pid, _, r = os.wait4(t.p.pid, os.WNOHANG)
+    print(f"{os.path.basename(p)}: ps CPU {cpu0} then {cpu1}, RSS {rss0} then {rss1} KB, wrote {wrote} bytes while idle; "
           f"whole life {(r.ru_utime + r.ru_stime) * 1000:.1f} ms CPU, {r.ru_nvcsw} + {r.ru_nivcsw} context switches", flush=True)
