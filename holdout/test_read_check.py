@@ -149,8 +149,8 @@ def test_listed_reached_and_linked(box):
 LOG = "# Log\n\nNewest last.\n\n## 2026-01-01\n\n- one\n- two\n\n## 2026-01-02\n\n- three\n"
 
 
-def log_base(box, name="days", text=LOG, more=""):
-    base = box.base(name, {"log.md": text}, 'log = "log.md"\n' + more)
+def log_base(box):
+    base = box.base("days", {"log.md": LOG}, 'log = "log.md"\n')
     return base, box.add(base)
 
 
@@ -170,8 +170,10 @@ def test_a_log_that_grows_and_one_that_does_not_as_git_counts(box):
 
 @pytest.mark.rule
 def test_the_log_step_by_step(box):
-    base, name = log_base(box)
-    log = base / "log.md"
+    repo = box.base("repo", {"above.md": "# Above\n"}, None)
+    base = box.base("repo/days", {"log.md": LOG}, 'log = "log.md"\n', git=False)  # A folder of a repository, as most bases are.
+    box.commit(repo)
+    name, log = box.add(base), base / "log.md"
 
     def rewritten():
         got = only(box.check(name), "log-rewritten")
