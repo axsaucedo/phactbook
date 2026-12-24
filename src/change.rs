@@ -1,10 +1,13 @@
-//! The commands that write: a page, and the way back. All of them land through write.rs.
+//! The commands that write: a page, a note, an edit, and the way back. All of them land through write.rs.
 use crate::{
     Args, Res,
     base::{Base, World},
     git,
     git::Repo,
-    out, refused,
+    look::Tone,
+    out,
+    pages::slug,
+    refused,
     write::{Change, Edit, Landed, Plan, land},
     wrong,
 };
@@ -12,6 +15,8 @@ use serde::Serialize;
 use std::{
     fs,
     io::{IsTerminal, Read},
+    process::Command,
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 /// Year, month and day of a number of days since 1970, by the usual reckoning in eras of 400 years.
@@ -249,6 +254,93 @@ pub fn undo(a: &Args) -> Res<i32> {
         let old = fs::read(base.root.join(&page)).ok().map(|raw| git::version(&repo.top, &raw)).transpose()?;
         let change = Change { path: path.clone(), old, new: blobs[1].as_ref().map(|b| b.1.clone()), saved: false };
         Ok(plan(&base, &page, &format!("take back {short} in"), vec![change], [edit, log.clone()]))
+    })?;
+    done(landed, repaired, a)
+}
+
+pub fn note(a: &Args) -> Res<i32> {
+    let text = a.words.join(" ");
+    let first = text.lines().map(str::trim).find(|l| !l.is_empty()).ok_or_else(|| wrong("a note needs a text"))?;
+    let title = first.chars().take(100).collect::<String>().trim_end().to_string();
+    let world = World::new()?;
+    let place = world.all().into_iter().find(|p| p.entry.is_some_and(|i| world.config.bases[i].notes));
+    let place = place.ok_or_else(|| refused("no base takes notes yet. 'kb add PATH --notes' makes one do so"))?;
+    let repaired = crate::write::repair(&place.root)?;
+    let base = world.load(&place)?;
+    let repo = ours(&base)?;
+    if base.rules.log.is_some() || base.rules.complete.is_some() {
+        return Err(refused(format!("{} has a log or an index that names every page. Use 'kb write' there", base.name)));
+    }
+    let time = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    let s = time.as_secs() as i64;
+    let time = format!("{}T{:02}:{:02}:{:02}.{:03}Z", day(s / 86_400), s / 3600 % 24, s / 60 % 60, s % 60, time.subsec_millis());
+    let page = format!("---\ntitle: {}\ncreated: {time}\nupdated: {time}\n---\n{text}", out::quoted(&title));
+    let landed = land(repo, &base.root, |head| {
+        // Names that are taken, on disk or in the last commit, in any letter case.
+        let mut taken: Vec<String> = ["index", "log", "readme", "agents", "claude"].map(|n| format!("{n}.md")).into();
+        taken.extend(fs::read_dir(&base.root).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().to_lowercase()));
+        if !head.is_empty() {
+            let args = ["ls-tree", "--name-only", "-z", &format!("{head}:{}", repo.prefix)];
+            taken.extend(git::must(&repo.top, &args)?.split('\0').map(str::to_lowercase));
+        }
+        let slug = slug(&title);
+        let names = std::iter::once(format!("{slug}.md")).chain((2..).map(|n| format!("{slug}-{n}.md")));
+        let name = names.into_iter().find(|n| !taken.contains(&n.to_lowercase())).unwrap_or_default();
+        let change = Change { path: base.in_repo(&name), old: None, new: Some(page.clone().into()), saved: false };
+        Ok(plan(&base, &name, "note", vec![change], [None, None]))
+    })?;
+    done(landed, repaired, a)
+}
+
+pub fn edit(a: &Args) -> Res<i32> {
+    let said = line(a, "--log")?;
+    let world = World::new()?;
+    let repaired = world.repair(&a.words[0])?;
+    let (base, page) = world.page(&a.words[0])?;
+    let (file, path) = (base.root.join(&page), base.in_repo(&page));
+    let read = || fs::read(&file).map_err(|e| wrong(format!("{}: {e}", file.display())));
+    let top = base.repo.as_ref().map(|r| &r.top);
+    let held = |head: &str| top.map_or(Ok(None), |top| Ok(git::blobs(top, &[format!("{head}:{path}")], None)?.remove(0).map(|b| b.0)));
+    let (before, first) = (read()?, held("HEAD")?);
+    let dirty = match top {
+        Some(top) => !git::must(top, &["--literal-pathspecs", "status", "--porcelain", "-uall", "--ignored", "--", &path])?.is_empty(),
+        None => true,
+    };
+
+    let editor = ["VISUAL", "EDITOR"].into_iter().filter_map(|n| std::env::var(n).ok()).find(|v| !v.trim().is_empty());
+    let editor = editor.unwrap_or_else(|| "vi".into());
+    // As git does it: a shell reads the name, which may hold options and quotes.
+    let end = Command::new("sh").arg("-c").arg(format!("{editor} \"$@\"")).arg(&editor).arg(&file).status();
+    if !end.as_ref().is_ok_and(|s| s.success()) {
+        return Err(wrong(format!("the editor {editor} failed, and nothing is committed")));
+    }
+    let after = read()?;
+    let log = if base.own { log_edit(&base, said) } else { Ok(None) };
+    let why = if after == before {
+        "nothing was saved".into()
+    } else if !base.own || base.repo.is_none() {
+        format!("{} is not a base that kb writes to, so the edit is not committed", base.name)
+    } else if base.rules.log.as_ref() == Some(&page) {
+        "the log only grows by --log, so this edit is not committed".into()
+    } else if dirty {
+        "the page had changes before that were not committed, so the edit is not committed either".into()
+    } else if let Err(f) = &log {
+        format!("{}. The edit is not committed", f.message)
+    } else {
+        String::new()
+    };
+    if !why.is_empty() {
+        out::say(Tone::Note, &why);
+        let branch = top.map_or(Ok(None), |top| git::ask(top, &["symbolic-ref", "-q", "--short", "HEAD"]))?.unwrap_or_default();
+        return done(Landed { page: format!("{}/{page}", base.name), commit: None, branch, folder: base.root, repaired: None }, repaired, a);
+    }
+    let log = log?;
+    let landed = land(ours(&base)?, &base.root, |head| {
+        if held(head)? != first {
+            return Err(refused(format!("somebody has written {page} meanwhile. Your text is on disk and not committed")));
+        }
+        let change = Change { path: path.clone(), old: None, new: Some(after.clone()), saved: true };
+        Ok(plan(&base, &page, "edit", vec![change], [None, log.clone()]))
     })?;
     done(landed, repaired, a)
 }

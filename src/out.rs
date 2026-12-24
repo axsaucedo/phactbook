@@ -32,6 +32,11 @@ pub fn json(value: &impl Serialize) {
     put(&(safe(serde_json::to_string_pretty(value).expect("plain data always becomes JSON")) + "\n"));
 }
 
+/// A text as JSON writes it, which YAML reads too.
+pub fn quoted(text: &str) -> String {
+    safe(serde_json::Value::from(text).to_string())
+}
+
 fn screen() -> Screen {
     Screen::new(&stdout())
 }

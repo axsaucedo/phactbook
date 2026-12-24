@@ -14,6 +14,7 @@ use std::{
     path::{Component, Path, PathBuf},
     rc::Rc,
 };
+use unicode_normalization::UnicodeNormalization;
 
 fn may_be_page(path: &str) -> bool {
     path.ends_with(".md") && !path.split('/').any(|part| part.starts_with('.'))
@@ -140,6 +141,22 @@ pub fn text(raw: &[u8]) -> String {
         [0xfe, 0xff, ..] => wide(u16::from_be_bytes),
         _ => String::from_utf8_lossy(raw).into_owned(),
     }
+}
+
+/// The file name of a note: spike 02.
+pub fn slug(title: &str) -> String {
+    let mut out = String::new();
+    for c in title.nfc().flat_map(char::to_lowercase) {
+        let c = if c.is_alphanumeric() { c } else { '-' };
+        if out.len() + c.len_utf8() > 100 {
+            break;
+        }
+        if c != '-' || !(out.is_empty() || out.ends_with('-')) {
+            out.push(c);
+        }
+    }
+    let out = out.trim_end_matches('-');
+    if out.is_empty() { "untitled".into() } else { out.into() }
 }
 
 fn line_at(raw: &[u8], number: usize) -> String {
