@@ -28,3 +28,8 @@
 - 2026-12-24. An export that goes back into its own profile comes back as copies, and the next `kb import` would double the base. Notes we export carry `source_application: kb`, and the import leaves those out and counts them.
 - 2026-12-24. Correction to spike 01: backslash-n in a title and an id as plain text survive in files that we write, because we write the escape that Joplin's own export forgets.
 - 2026-12-24. A page must never have a front matter key `id`: Joplin's Markdown import overwrites the note with that id.
+- 2026-12-24. pyte 0.8.2 drops text after a joined emoji, miscounts flags and has no second screen. About 40 lines in `term.py` of spike 07 correct it.
+- 2026-12-24. On macOS a killed program does not finish ending while its output is unread. A test reads on, or it hangs.
+- 2026-12-24. Motion adds frames that no key asked for. The program needs a setting that turns motion off for the checks that are not about motion.
+- 2026-12-24. A check for rest failed once in five runs because it began to count before the last frame had fully arrived. A check for silence first waits for a quiet moment.
+- 2026-12-24. The selected row on `(50, 34, 77)` is safe in ph: a comment in phactory's `src/draw.rs` says that a program may use it and that the shader leaves it alone.
