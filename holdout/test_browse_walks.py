@@ -15,6 +15,7 @@ BY_HAND = 'for f; do :; done; echo "By hand." >> "$f"'
 def test_a_morning_of_reading(box, sit):
     """Open, three columns, a long page, a link, and back to the same place, twice. And reading writes nothing."""
     shore = Shore(box)
+    place = str(box.config.parent / "browser.json")  # ADR-003: on q it remembers the page and the line there, and only there.
     before = tree(shore.top, box.config.parent)
     t = sit()
     t.go("sea", "Tides")
@@ -38,7 +39,9 @@ def test_a_morning_of_reading(box, sit):
     assert t.view()[-1] == "Tide 120"
     t.send("q")
     assert t.end() == 0 and t.restored() == []
-    assert tree(shore.top, box.config.parent) == before, "reading changes no file"
+    after = tree(shore.top, box.config.parent)
+    after.pop(place, None)
+    assert after == before, "reading changes no file but the remembered place"
 
 
 @pytest.mark.rule
