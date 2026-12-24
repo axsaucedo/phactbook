@@ -11,3 +11,7 @@
 - 2026-12-24. Grades are findings per page. Per claim the wiki would give 2,309.
 - 2026-12-24. zk's recorded orphan list agrees with ours, 11 of 11. It is GPL, so a check fetches it and does not commit it.
 - 2026-12-24. A script that changes folder into a worktree and then removes the worktree breaks its own later commands. Use `git -C`.
+- 2026-12-24. Plain `git add` and `git commit` with paths commits other people's uncommitted text in the index and the log. The write is built in a temporary index and lands by `git update-ref` with the old value.
+- 2026-12-24. A git child outlives its killed parent and can still land the commit. The lock file goes to every child as its stdin, so the lock is held until that child ends.
+- 2026-12-24. After the branch moves, git's old staging area would undo the write at the next plain commit. `index.lock` is held across the move.
+- 2026-12-24. A log without a final newline makes `git log --numstat` count the next append as one removed line.
