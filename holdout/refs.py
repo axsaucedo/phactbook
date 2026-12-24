@@ -27,7 +27,9 @@ class Box:
         # Settings a real person has. A program that reads git's output must not trip over them.
         (self.home / ".gitconfig").write_text(
             "[user]\n name = Holdout\n email = holdout@example.invalid\n[init]\n defaultBranch = main\n"
-            "[color]\n ui = always\n[log]\n showSignature = true\n[diff]\n noprefix = true\n[commit]\n gpgSign = false\n")
+            "[color]\n ui = always\n[log]\n showSignature = true\n[diff]\n noprefix = true\n[commit]\n gpgSign = false\n"
+            # A commit starts git's housekeeping in the background, and that changes .git while a check compares it.
+            "[maintenance]\n auto = false\n[gc]\n auto = 0\n")
         # A named environment and never ours. The PATH holds git and no reference program.
         self.env = {"PATH": "/usr/bin:/bin", "HOME": str(self.home), "KB_CONFIG": str(self.config), "LANG": "en_US.UTF-8",
                     "TERM": "xterm-256color", "GIT_OPTIONAL_LOCKS": "0", "GIT_CEILING_DIRECTORIES": str(root)}
