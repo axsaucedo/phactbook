@@ -110,7 +110,9 @@ def test_a_real_neovim_changes_the_page(ours, open_):
     first = t.page()[0]
     t.send("e")
     t.wait(lambda: t.screen.display[0].startswith(first))
-    t.send("Oby neovim\x1b:wq\r")
+    t.send("Oby neovim")
+    t.resize(130, 33)  # what happens to the window meanwhile is seen after
+    t.send("\x1b:wq\r")
     t.wait(lambda: "log line" in t.status)
     assert "- Edited Long." in t.status and "by neovim" in (root / "long.md").read_text()
     lines = (root / "long.md").read_text().split("\n")
@@ -227,6 +229,11 @@ def test_why_an_edit_is_not_committed(ours, open_):
         t.press("e")
         assert f"not committed: {why}" in t.status, t.status
     assert (ours.folder / "asked").read_text().strip() == str((sea / "log.md").resolve())  # no line for an editor that kb does not know
+    t = open_(ours, "open", "sea/moon", EDITOR=editor(ours, "slow", "echo waiting; sleep 60"))
+    t.send("e")
+    t.see("waiting")
+    t.send("\x03")  # Ctrl-c is for the editor
+    t.wait(lambda: "not committed: the editor" in t.status)
     (sea / "moon.md").write_text("# Moon\n\nby hand\n")
     t = open_(ours, "open", "sea/moon", EDITOR=f"'{more}'")
     t.press("e")

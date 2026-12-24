@@ -3,7 +3,7 @@ use crate::{
     Res,
     base::{self, Base, Config, World},
     change::{self, Draft},
-    check, find, git,
+    check, find,
     look::{Ink, Skin, Tone, Under, plain, visible, wrap},
     out,
     pages::{Page, To, text},
@@ -228,13 +228,9 @@ fn many(n: usize, what: &str) -> String {
     format!("{n} {what}{}", if n == 1 { "" } else { "s" })
 }
 
-/// The time of day where the reader is. Only git knows the zone without another crate.
+/// The time of day where the reader is.
 fn clock() -> String {
-    let who = git::ask(Path::new("/"), &["-c", "user.name=kb", "-c", "user.email=kb", "var", "GIT_COMMITTER_IDENT"]);
-    let who = who.ok().flatten().unwrap_or_default();
-    let mut end = who.rsplit(' ').map(|n| n.parse::<i64>().unwrap_or(0));
-    let (zone, seconds) = (end.next().unwrap_or(0), end.next().unwrap_or(0));
-    let minutes = (seconds / 60 + zone / 100 * 60 + zone % 100).rem_euclid(1440);
+    let minutes = (change::now().unwrap_or(0) / 60).rem_euclid(1440);
     format!("{:02}:{:02}", minutes / 60, minutes % 60)
 }
 
@@ -479,9 +475,7 @@ impl App {
         if self.list.is_none() {
             self.origin = self.here();
         }
-        self.typing = matches!(list, List::Search { .. });
-        self.list = Some(list);
-        self.focus = 1;
+        (self.typing, self.list, self.focus) = (matches!(list, List::Search { .. }), Some(list), 1);
         self.fill();
     }
 
@@ -529,7 +523,7 @@ impl App {
         let Some(goal) = self.link.and_then(|l| self.drawn.links.get(l)) else {
             return self.note = Some((Tone::Quiet, "n chooses a link".into()));
         };
-        let Some((shelf, path)) = self.page.clone() else { return };
+        let Some((shelf, _)) = self.page else { return };
         let target = goal.target.clone();
         let Some(page) = goal.page.clone() else {
             let (tone, why) = match goal.to {
@@ -542,9 +536,6 @@ impl App {
         let head = target.split_once('#').map(|(_, h)| h.to_lowercase().replace(' ', "-")).filter(|h| !h.is_empty());
         let from = self.here();
         let base = self.shelves[shelf].name.clone();
-        if page == path && head.is_none() {
-            return self.note = Some((Tone::Quiet, "this page links to itself".into()));
-        }
         if self.open(&base, &page, head.map_or(Seat::Top, Seat::Head)) {
             self.back.extend(from);
         }
@@ -880,14 +871,13 @@ impl App {
     /// Draws the page again when it or its width is new, and puts it where it is to stand.
     fn fit(&mut self, width: usize, height: usize) {
         let (width, height) = (width.max(1), height.max(1));
+        let sits = (width, height) != (self.width, self.height);
         if self.width != 0 {
             self.anchor = self.anchor();
-            if (width, height) != (self.width, self.height) {
-                self.seat = Seat::At(self.anchor);
-                self.jumps[0] = true;
+            if sits {
+                (self.seat, self.jumps[0]) = (Seat::At(self.anchor), true);
             }
         }
-        let sits = (width, height) != (self.width, self.height);
         self.height = height;
         if width != self.width {
             let page = self.page.as_ref().and_then(|(s, p)| Some((&self.base(*s)?.0, self.find(*s, p)?)));
@@ -1184,7 +1174,7 @@ impl App {
         if let Some((ask, text)) = &self.asks {
             let (label, ready, hint) = match ask {
                 Ask::Thought => ("a thought", "", "Enter keeps it, Esc does not"),
-                Ask::Log(_, ready) => ("log line", ready.as_str(), "Enter commits, Esc does not"),
+                Ask::Log(_, ready) => ("log line", &ready[..], "Enter commits, Esc does not"),
             };
             pieces.push((0, title(label)));
             let room = area.width as usize / if self.note.is_some() { 3 } else { 1 };
@@ -1192,7 +1182,7 @@ impl App {
             let typed = plain(text).path().cut(room.saturating_sub(label.width() + 5).max(1)).into_text();
             let start = label.width() + 5;
             cursor = Some(start + typed.width());
-            pieces.push((0, if text.is_empty() { quiet(visible(ready)) } else { bit(typed, Ink::default()) }));
+            pieces.push((0, if text.is_empty() { bit(visible(ready), Ink::default().how(Modifier::ITALIC)) } else { bit(typed, Ink::default()) }));
             pieces.push((4, quiet(hint.into())));
         } else if let (true, Some(List::Search { text, all })) = (self.typing, &self.list) {
             pieces.push((0, title(&format!("/ {text}"))));
@@ -1236,9 +1226,11 @@ impl App {
         if let Some(date) = self.shown().and_then(|p| p.updated.as_ref()).filter(|_| shown) {
             pieces.push((4, quiet(format!("updated {}", visible(&date.chars().take(16).collect::<String>().replace('T', " "))))));
         }
-        let right = [(5, quiet(format!("read {}", self.read_at))), (6, quiet("? keys".into()))];
         let left = pieces.len();
-        pieces.extend(right);
+        // In a question the ? is a letter.
+        if self.asks.is_none() {
+            pieces.extend([(5, quiet(format!("read {}", self.read_at))), (6, quiet("? keys".into()))]);
+        }
         let width = area.width as usize;
         let full = |p: &[(usize, Bit)]| p.iter().map(|p| p.1.text.width() + 2).sum::<usize>().saturating_sub(1);
         while full(&pieces) > width && pieces.iter().any(|p| p.0 > 1) {

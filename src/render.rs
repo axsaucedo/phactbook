@@ -290,8 +290,8 @@ impl Drawer<'_> {
             Event::Code(t) => self.push(&t, ink.on(Under::Code), at + 1),
             Event::SoftBreak => self.push(" ", ink, at),
             Event::HardBreak if self.table.is_none() => self.end(at),
-            Event::InlineHtml(t) if t.starts_with("<br") => self.push(" ", ink, at),
             Event::HardBreak => self.push(" ", ink, at),
+            Event::InlineHtml(t) if t.starts_with("<br") => self.push(" ", ink, at),
             Event::InlineHtml(t) => self.push(&t, Ink::new(Tone::Quiet), at),
             Event::Html(t) => {
                 self.push(t.trim_end(), Ink::new(Tone::Quiet), at);

@@ -15,6 +15,7 @@ use serde::Serialize;
 use std::{
     fs,
     io::{IsTerminal, Read},
+    path::Path,
     process::Command,
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -30,12 +31,12 @@ fn day(days: i64) -> String {
     format!("{:04}-{month:02}-{date:02}", y + era * 400 + (month <= 2) as i64)
 }
 
-/// The day where the writer is. Only git knows the zone without another crate.
-fn today(repo: &Repo) -> Res<String> {
-    let who = git::must(&repo.top, &["var", "GIT_COMMITTER_IDENT"])?;
+/// The seconds since 1970 by the clock on the writer's wall. Only git knows the zone without another crate.
+pub fn now() -> Res<i64> {
+    let who = git::must(Path::new("/"), &["-c", "user.name=kb", "-c", "user.email=kb", "var", "GIT_COMMITTER_IDENT"])?;
     let mut end = who.rsplit(' ').map(|n| n.parse::<i64>().unwrap_or(0));
     let (zone, seconds) = (end.next().unwrap_or(0), end.next().unwrap_or(0));
-    Ok(day((seconds + (zone / 100 * 60 + zone % 100) * 60).div_euclid(86_400)))
+    Ok(seconds + (zone / 100 * 60 + zone % 100) * 60)
 }
 
 fn repo(base: &Base) -> Res<&Repo> {
@@ -61,7 +62,8 @@ fn line<'a>(a: &'a Args, name: &str) -> Res<Option<&'a str>> {
 fn log_edit(base: &Base, line: Option<&str>) -> Res<Option<Edit>> {
     match (&base.rules.log, line) {
         (Some(log), Some(line)) => {
-            let day = Some(today(ours(base)?)?);
+            ours(base)?;
+            let day = Some(day(now()?.div_euclid(86_400)));
             Ok(Some(Edit { path: base.in_repo(log), was: None, line: Some(line.into()), after: None, day }))
         }
         (Some(log), None) => Err(refused(format!("{} has a log, so say with --log LINE what {log} gets", base.name))),
