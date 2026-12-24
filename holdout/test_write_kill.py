@@ -55,10 +55,9 @@ def test_killed_at_any_moment(box, nth):
         again = n % 4 > 1  # The same agent tries again, or another one comes next.
         call, text = (args, body) if again else eel(200 + n)
         r = box.run(*call, cwd=sea.at, data=text.encode())
-        stale = [x for x in sea.locks() if x.name == "HEAD.lock"]
-        if stale:  # A killed git left it, empty. Nobody can say whose it is, so kb names it and a person removes it.
-            assert r.returncode == 3 and b"HEAD.lock" in r.stderr, r
-            stale[0].unlink()
+        for stale in sea.locks():  # A killed git left it. If nobody can say whose it is, kb names it and a person removes it.
+            assert r.returncode == 3 and stale.name.encode() in r.stderr, r
+            stale.unlink()
             r = box.run(*call, cwd=sea.at, data=text.encode())
         there = parts(sea, n)
         assert len(set(there)) == 1, (n, there, "HEAD holds a part")
