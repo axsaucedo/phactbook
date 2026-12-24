@@ -1,3 +1,235 @@
+//! kb: knowledge bases of Markdown pages, for a person and for agents.
+mod add;
+mod base;
+mod check;
+mod git;
+mod log;
+mod out;
+mod pages;
+
+use base::{Config, World};
+use std::collections::HashMap;
+
+/// Why a command stops, with its exit code: 2 for a wrong call or an error, 3 for a refusal that changed nothing.
+#[derive(Debug)]
+pub struct Fail {
+    pub code: i32,
+    pub message: String,
+}
+pub type Res<T> = Result<T, Fail>;
+
+pub fn wrong(message: impl Into<String>) -> Fail {
+    Fail { code: 2, message: message.into() }
+}
+
+pub fn refused(message: impl Into<String>) -> Fail {
+    Fail { code: 3, message: message.into() }
+}
+
+pub struct Command {
+    pub name: &'static str,
+    pub args: &'static str,
+    /// The fewest and the most words it takes.
+    pub words: (usize, usize),
+    pub help: &'static str,
+    /// Name, placeholder of the value or nothing, help.
+    pub options: &'static [(&'static str, &'static str, &'static str)],
+    run: fn(&Args) -> Res<i32>,
+}
+
+/// Every command with its help. The help is printed from here, and so is the skill later.
+pub const COMMANDS: &[Command] = &[
+    Command {
+        name: "add",
+        args: "PATH",
+        words: (1, 1),
+        help: "register a folder, or propose rules for one that has no kb.toml",
+        options: &[
+            ("--accept", "", "take the proposed rules and keep them in the config"),
+            ("--own", "", "with --accept: write them as kb.toml into the folder and commit it"),
+            ("--name", "NAME", "the name of the base, else that of its folder"),
+            ("--notes", "", "make it the base that 'kb note' writes to"),
+        ],
+        run: add::add,
+    },
+    Command { name: "remove", args: "NAME", words: (1, 1), help: "forget a base, and leave its folder alone", options: &[], run: remove },
+    Command { name: "bases", args: "", words: (0, 0), help: "list the registered bases", options: &[], run: bases },
+    Command {
+        name: "pages",
+        args: "[BASE]",
+        words: (0, 1),
+        help: "list the pages of a base, or of all, with their titles",
+        options: &[("--all", "", "also the pages in archive/")],
+        run: list_pages,
+    },
+    Command { name: "show", args: "PAGE", words: (1, 1), help: "a page with its version, its links and its backlinks", options: &[], run: show },
+    Command {
+        name: "check",
+        args: "[BASE...]",
+        words: (0, usize::MAX),
+        help: "what breaks the rules of a base, or of all: exit 1 on a broken link or a rewritten log",
+        options: &[],
+        run: run_check,
+    },
+    Command { name: "help", args: "[COMMAND]", words: (0, 1), help: "this list, or one command", options: &[], run: help },
+];
+
+pub struct Args {
+    pub words: Vec<String>,
+    options: HashMap<&'static str, String>,
+    pub json: bool,
+}
+
+impl Args {
+    pub fn has(&self, name: &str) -> bool {
+        self.options.contains_key(name)
+    }
+    pub fn get(&self, name: &str) -> Option<&str> {
+        self.options.get(name).map(String::as_str)
+    }
+}
+
+fn find(name: &str) -> Res<&'static Command> {
+    COMMANDS.iter().find(|c| c.name == name).ok_or_else(|| wrong(format!("there is no command {name}. 'kb help' lists them")))
+}
+
+fn run() -> Res<i32> {
+    let mut args = Args { words: vec![], options: HashMap::new(), json: false };
+    let (mut command, mut wants_help, mut ended) = (None, false, false);
+    let mut given = std::env::args_os().skip(1).map(|a| a.into_string().map_err(|a| wrong(format!("{} is not UTF-8", a.display()))));
+    while let Some(arg) = given.next() {
+        let arg = arg?;
+        if ended || !arg.starts_with('-') || arg == "-" {
+            match command {
+                None => command = Some(find(&arg)?),
+                Some(_) => args.words.push(arg),
+            }
+            continue;
+        }
+        let (name, value) = arg.split_once('=').map_or((&arg[..], None), |(n, v)| (n, Some(v.to_string())));
+        match name {
+            "--" if value.is_none() => ended = true,
+            "--json" | "-j" if value.is_none() => args.json = true,
+            "--help" | "-h" if value.is_none() => wants_help = true,
+            _ => {
+                let long = if name == "-b" { "--base" } else { name };
+                let known = command.and_then(|c| c.options.iter().find(|o| o.0 == long));
+                let (key, placeholder, _) = known.ok_or_else(|| wrong(format!("unknown option {name}")))?;
+                let value = match (placeholder.is_empty(), value) {
+                    (true, None) => String::new(),
+                    (true, Some(_)) => return Err(wrong(format!("{name} takes no value"))),
+                    (false, Some(v)) => v,
+                    (false, None) => match given.next().transpose()? {
+                        Some(v) if !v.starts_with("--") => v,
+                        _ => return Err(wrong(format!("{name} needs a value: {name} {placeholder}"))),
+                    },
+                };
+                args.options.insert(key, value);
+            }
+        }
+    }
+    match command {
+        Some(c) if wants_help => out::help(Some(c)),
+        None if wants_help => out::help(None),
+        // An agent must not hang in a full-screen program, and the browser is not built yet.
+        None if args.json => return Err(wrong("name a command. 'kb help' lists them")),
+        None => {
+            out::help(None);
+            return Ok(2);
+        }
+        Some(c) if args.words.len() < c.words.0 || args.words.len() > c.words.1 => {
+            return Err(wrong(format!("the call is: kb {} {}", c.name, c.args)));
+        }
+        Some(c) => return (c.run)(&args),
+    }
+    Ok(0)
+}
+
 fn main() {
-    std::process::exit(2);
+    let code = run().unwrap_or_else(|f| {
+        out::say(&f.message);
+        f.code
+    });
+    std::process::exit(code);
+}
+
+fn help(a: &Args) -> Res<i32> {
+    out::help(a.words.first().map(|w| find(w)).transpose()?);
+    Ok(0)
+}
+
+fn bases(a: &Args) -> Res<i32> {
+    let mut rows = vec![];
+    for e in Config::load()?.bases {
+        let rules = base::rules(&e.dir(), e.rules.as_ref()).map_err(|f| out::say(&format!("{}: {}", e.name, f.message))).ok();
+        let (rules, own) = rules.map_or((None, false), |(r, own)| (Some(r), own));
+        rows.push(out::BaseRow { path: e.dir().to_string_lossy().into(), name: e.name, own, notes: e.notes, rules });
+    }
+    out::bases(&rows, a.json);
+    Ok(0)
+}
+
+fn remove(a: &Args) -> Res<i32> {
+    let word = &a.words[0];
+    let mut gone = None;
+    Config::change(|config| {
+        let folder = std::path::absolute(base::expand(word)).unwrap_or_default();
+        let folder = folder.canonicalize().unwrap_or(folder);
+        let bases = &config.bases;
+        let at = bases.iter().position(|e| e.name == *word).or_else(|| bases.iter().position(|e| e.dir() == folder));
+        gone = Some(config.bases.remove(at.ok_or_else(|| wrong(format!("{word} is not a registered base")))?));
+        Ok(())
+    })?;
+    if let Some(e) = gone {
+        out::removed(&e, a.json);
+    }
+    Ok(0)
+}
+
+/// Runs a command over several bases. One that cannot be read is named and the others still count, but the exit code is 2.
+fn over(a: &Args, mut each: impl FnMut(base::Base) -> Res<()>) -> Res<Option<i32>> {
+    let world = World::new()?;
+    let places = world.chosen(&a.words)?;
+    if places.is_empty() {
+        out::say("no base is registered. 'kb add PATH' registers one");
+    }
+    let mut failed = 0;
+    for place in &places {
+        if let Err(f) = world.load(place).and_then(&mut each) {
+            out::say(&f.message);
+            failed += 1;
+        }
+    }
+    // With nothing read at all there is no answer, and standard output stays empty.
+    Ok(if failed > 0 && failed == places.len() { None } else { Some(if failed > 0 { 2 } else { 0 }) })
+}
+
+fn list_pages(a: &Args) -> Res<i32> {
+    let mut rows = vec![];
+    let code = over(a, |b| {
+        rows.extend(b.read_all().iter().map(|p| p.row(&b)));
+        Ok(())
+    })?;
+    if code.is_some() {
+        out::pages(&rows, a.json, a.has("--all"));
+    }
+    Ok(code.unwrap_or(2))
+}
+
+fn show(a: &Args) -> Res<i32> {
+    let (base, path) = World::new()?.page(&a.words[0])?;
+    out::show(&pages::show(&base, &path)?, a.json);
+    Ok(0)
+}
+
+fn run_check(a: &Args) -> Res<i32> {
+    let mut done = vec![];
+    let code = over(a, |b| {
+        done.push((b.name.clone(), b.pages.len(), check::check(&b)?));
+        Ok(())
+    })?;
+    let Some(code) = code else { return Ok(2) };
+    out::findings(&done, a.json);
+    let error = done.iter().any(|(_, _, f)| f.iter().any(|f| f.severity == "error"));
+    Ok(if code == 0 && error { 1 } else { code })
 }
