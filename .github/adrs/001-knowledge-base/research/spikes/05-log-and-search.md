@@ -2,11 +2,11 @@
 
 **The claim.** `git log --numstat` shows whether a log only grew, and a plain search with ripgrep's answers can be written small.
 
-**The result.** The first half is wrong, the second holds. Plain numstat gives the wrong answer in 21 of 41 planted cases, and with every useful option still in 9. A rule of our own, about 40 lines and only the git program, is wrong in 4, all named below. For search, a rule with no options gives the same pages as ripgrep in 191 of 191 queries on each of the two real bases. No index is needed: one search of the wiki takes about 55 ms, most of it git listing the files.
+**The result.** The first half is wrong, the second holds. Plain numstat gives the wrong answer in 21 of 41 planted cases, and with every useful option still in 9. A rule of our own, about 70 lines of Python and only the git program, is wrong in 4, all named below. For search, a rule with no options gives the same pages as ripgrep in 191 of 191 queries on each of the two real bases. No index is needed: one search of the wiki takes about 55 ms, most of it git listing the files.
 
 ## What was run
 
-git 2.54.0 (Apple), ripgrep 15.1.0, Python 3.13, Rust 1.95 with `regex` 1.13.2. Scripts are in [05-log-and-search/](05-log-and-search/). The right answers are our own rule, written into the scripts beside each case. Two search cases (`sigma-inside.md`, `link.md`) and two log cases (entries added between a change and its repair) were added after the first run. The real bases were only read: the software-factories wiki at `5e5c654` and phactory's `kb/` at `7f631bc`.
+git 2.54.0 (Apple), ripgrep 15.1.0, Python 3.13, Rust 1.95 with `regex` 1.13.2. Scripts are in [05-log-and-search/](05-log-and-search/). The right answers are our own rule, written into the scripts beside each case. Two things changed after a first run. Our log rule first compared every old version with the file, which made a repair a finding, so it was rewritten and two cases about repairs were added. The ripgrep command first picked pages with `-t`, which brought a hidden page in. The real bases were only read: the software-factories wiki at `5e5c654` and phactory's `kb/` at `7f631bc`.
 
 From the worktree root, with `S` set to this folder's `05-log-and-search`, `WIKI` and `KB` to the two bases, and `F` to `tmp/target/release/find`:
 
