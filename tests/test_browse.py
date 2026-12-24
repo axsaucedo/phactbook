@@ -28,7 +28,7 @@ SEA = {
 
 class Browser(Term):
     def __init__(self, kb, *args, cols=130, rows=30, **env):
-        super().__init__([KB, *args], cols, rows, {**kb.env, "TERM": "xterm-256color", "LANG": "en_US.UTF-8", "KB_MOTION": "off", **env})
+        super().__init__([KB, *args], cols, rows, {"EDITOR": "true", **kb.env, "TERM": "xterm-256color", "LANG": "en_US.UTF-8", "KB_MOTION": "off", **env})
 
     @property
     def status(self):
@@ -80,6 +80,235 @@ def open_(request):
 
 
 # What really happens to a program that stays open all day.
+
+@pytest.fixture
+def ours(kb):
+    """A base with a log that kb writes to, and a base for notes. The browser finds no editor but the one a check gives it."""
+    kb("add", kb.base("sea", SEA | {"log.md": "- start\n"}, rules='index = "index.md"\nlog = "log.md"\n'))
+    notes = kb.base("notes", {})
+    kb("add", notes, "--accept", "--own", "--notes")
+    return kb
+
+
+def nvim():
+    need(shutil.which("nvim"), "nvim")
+    return {"VISUAL": "nvim --clean"}
+
+
+def children(pid):
+    """All processes below one."""
+    rows = [tuple(map(int, line.split())) for line in subprocess.check_output(["ps", "-axo", "pid=,ppid="], text=True).splitlines()]
+    out = [p for p, parent in rows if parent == pid]
+    return out + [c for p in out for c in children(p)]
+
+
+@pytest.mark.live
+def test_a_real_neovim_changes_the_page(ours, open_):
+    root = ours.folder / "sea"
+    t = open_(ours, "open", "sea/long", **nvim())
+    t.press("\x04", "\x04")
+    first = t.page()[0]
+    t.send("e")
+    t.wait(lambda: t.screen.display[0].startswith(first))
+    t.send("Oby neovim\x1b:wq\r")
+    t.wait(lambda: "log line" in t.status)
+    assert "- Edited Long." in t.status and "by neovim" in (root / "long.md").read_text()
+    lines = (root / "long.md").read_text().split("\n")
+    assert lines[lines.index("by neovim") + 1] == first  # it opened at the first line in view
+    t.press("\r")
+    assert "● sea/long.md is committed" in t.status
+    assert ours.git(root, "show", "HEAD:long.md") == (root / "long.md").read_text() and ours.git(root, "status", "--porcelain") == ""
+    assert ours.git(root, "show", "HEAD:log.md").endswith("- Edited Long.\n")
+    assert any(first in row for row in t.page())
+    head = ours.git(root, "rev-parse", "HEAD")
+    n = t.raw.count(b"\x1b[?1049h")
+    t.send("e")
+    t.wait(lambda: t.raw.count(b"\x1b[?1049h") > n)
+    t.send(":q\r")
+    t.wait(lambda: "nothing was saved" in t.status)
+    assert "log line" not in t.status and ours.git(root, "rev-parse", "HEAD") == head
+    t.press("j", "k")
+    t.send("q")
+    assert t.end() == 0 and all(t.restored().values()), t.restored()
+
+
+@pytest.mark.live
+def test_kb_write_changes_the_page_while_neovim_has_it(ours, open_):
+    root = ours.folder / "sea"
+    version = ours.json("show", "sea/moon")["version"]
+    t = open_(ours, "open", "sea/moon", **nvim())
+    t.send("e")
+    t.wait(lambda: "# Moon" in t.screen.display[0])
+    t.send("Omine\x1b")
+    t.wait(lambda: "mine" in t.screen.display[0])
+    text = ours.folder / "text"
+    text.write_text("# Moon\n\ntheirs\n")
+    script = f"'{KB}' write sea/moon.md --read {version} --log '- theirs' < '{text}'"
+    subprocess.run(["sh", "-c", script], check=True, capture_output=True, env=ours.env)
+    head = ours.git(root, "rev-parse", "HEAD")
+    t.send(":wq!\r")
+    t.wait(lambda: "not committed" in t.status)
+    assert "meanwhile" in t.status and "log line" not in t.status
+    assert (root / "moon.md").read_text().startswith("mine\n") and ours.git(root, "rev-parse", "HEAD") == head
+
+
+@pytest.mark.live
+def test_neovim_is_killed(ours, open_):
+    t = open_(ours, "open", "sea/moon", **nvim())
+    t.send("e")
+    t.wait(lambda: "# Moon" in t.screen.display[0])
+    t.send("Omine\x1b:w\r")
+    t.wait(lambda: "written" in t.text())
+    for pid in children(t.p.pid):
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass  # it ended with the one before
+    t.wait(lambda: "not committed" in t.status)
+    assert "editor nvim --clean failed" in t.status and "mine" in t.text()
+    t.press("j", "?", "?")
+    for mode in (b"1000", b"1002", b"1003", b"1006"):  # reports of the mouse
+        assert t.raw.rfind(b"\x1b[?" + mode + b"l") >= t.raw.rfind(b"\x1b[?" + mode + b"h")
+    t.send("q")
+    assert t.end() == 0 and all(t.restored().values()), t.restored()
+
+
+def editor(kb, name, script):
+    """A stand-in for an editor, which writes down how it was called."""
+    file = kb.folder / "bin" / name
+    file.parent.mkdir(exist_ok=True)
+    file.write_text(f'#!/bin/sh\necho "$@" > "{kb.folder}/asked"\nfor page in "$@"; do :; done\n{script}\n')
+    file.chmod(0o755)
+    return str(file)
+
+
+@pytest.mark.rule
+def test_the_line_for_the_log(ours, open_):
+    root = ours.folder / "sea"
+    log = lambda: ours.git(root, "show", "HEAD:log.md").splitlines()[-1]
+    t = open_(ours, "open", "sea/long", VISUAL=editor(ours, "vim", 'echo more >> "$page"') + " -n")
+    t.press("\x04", "e")
+    first = t.page()[0]
+    line = 1 + (root / "long.md").read_text().split("\n").index(first)
+    assert (ours.folder / "asked").read_text().split() == ["-n", f"+{line}", str((root / "long.md").resolve())]
+    t.press(*"- q j/", "\x17", "\x1b[200~of\rtwo\x1b[201~", "\x7f", FOCUS)  # its letters are text, and a look elsewhere ends nothing
+    assert "- q of tw" in t.status and "- Edited" not in t.status
+    t.press("\r")
+    assert log() == "- q of tw" and "is committed" in t.status
+    head = ours.git(root, "rev-parse", "HEAD")
+    for key in ("\x1b", "\x03"):  # neither ends the browser, and both leave the edit alone
+        t.press("e")
+        assert "log line" in t.status
+        t.press("x", key)
+        assert "not committed: the log got no line" in t.status and t.p.poll() is None
+        assert ours.git(root, "status", "--porcelain") == " M long.md\n" and ours.git(root, "rev-parse", "HEAD") == head
+        ours.git(root, "checkout", "-q", "long.md")
+    t.press("e")
+    assert "log line" in t.status
+    subprocess.run([KB, "note", "a commit elsewhere"], env=ours.env, check=True, capture_output=True)
+    ours.git(root, "commit", "-qam", "somebody commits the page while the question stands")
+    t.press("\r")
+    assert "not committed" in t.status and "meanwhile" in t.status
+
+
+@pytest.mark.rule
+def test_why_an_edit_is_not_committed(ours, open_):
+    read = ours.base("read", {"a.md": "# A\n"})
+    ours("add", read, "--accept")
+    more, sea = editor(ours, "my editor", 'echo more >> "$page"'), ours.folder / "sea"
+    for page, tool, why in (
+        ("read/a", f"'{more}'", "read is not a base that kb writes to"),
+        ("sea/log", f"'{more}'", "the log only grows"),
+        ("sea/log", "true", "nothing was saved"),
+        ("sea/moon", "false", "the editor false failed"),
+        ("sea/moon", "no-such-thing", "the editor no-such-thing is not there"),
+    ):
+        t = open_(ours, "open", page, EDITOR=tool)
+        t.press("e")
+        assert f"not committed: {why}" in t.status, t.status
+    assert (ours.folder / "asked").read_text().strip() == str((sea / "log.md").resolve())  # no line for an editor that kb does not know
+    (sea / "moon.md").write_text("# Moon\n\nby hand\n")
+    t = open_(ours, "open", "sea/moon", EDITOR=f"'{more}'")
+    t.press("e")
+    assert "not committed: the page had changes before" in t.status and "more" in t.text()
+    assert ours.git(sea, "log", "--format=%s").count("\n") == 1
+
+
+@pytest.mark.rule
+def test_a_thought(ours, open_):
+    notes = ours.folder / "notes"
+    t = open_(ours, "open", "sea/moon")
+    before = t.page()
+    t.press("a", *"quit? j / a", "\x1b[200~\rq\r\r  two\x1b[201~")
+    assert "a thought" in t.status and "two" in t.status
+    t.press("\r")
+    assert "● notes/quit-j-a.md is committed" in t.status and t.page() == before
+    text = (notes / "quit-j-a.md").read_text()
+    assert text.split("---\n")[2] == "quit? j / a\nq\n\n  two" and ours.git(notes, "status", "--porcelain") == ""
+    for keys in (["\r"], [" ", "\r"], ["x", "\x1b"], ["x", "\x03"]):
+        t.press("a", *keys)
+    assert len(ours.json("pages", "notes")) == 1 and t.p.poll() is None
+    (notes / ".git/MERGE_HEAD").write_text(ours.git(notes, "rev-parse", "HEAD"))
+    t.press("a", *"kept", "\r")
+    assert "a merge is in progress" in t.status and "kept" in t.status
+    (notes / ".git/MERGE_HEAD").unlink()
+    t.press("\r")
+    assert "notes/kept.md is committed" in t.status
+    t.press("a", *"word " * 40)
+    assert t.status.count("word") > 10 and t.screen.cursor.y == t.screen.lines - 1
+
+
+@pytest.mark.rule
+def test_a_thought_without_a_place_for_it(kb, open_):
+    t = open_(kb)
+    assert "kb add PATH" in t.text()
+    t.press("a", "e")
+    t.press("a")
+    assert "kb add --notes PATH" in t.status
+    t.press("x")
+    assert "x" not in t.status.split("read")[0]
+    kb("add", kb.base("sea", SEA, rules=""))
+    t = open_(kb, cols=80)
+    t.press("a")
+    assert "kb add --notes PATH" in t.status
+
+
+@pytest.mark.live
+def test_a_killed_write_is_told_on_the_last_row(ours, open_):
+    root, flag = ours.folder / "sea", ours.folder / "flag"
+    args = [KB, "write", "sea/moon.md", "--read", ours.json("show", "sea/moon")["version"], "--log", "- killed"]
+    p = subprocess.Popen(args, stdin=subprocess.PIPE, env={**ours.env, "KB_PAUSE": f"branch moved={flag}"})
+    p.stdin.write(b"# Moon\n\nlanded\n")
+    p.stdin.close()
+    end = time.monotonic() + 60
+    while not flag.exists():
+        assert time.monotonic() < end and p.poll() is None
+        time.sleep(0.05)
+    p.kill()
+    p.wait()
+    flag.unlink()
+    t = open_(ours, "open", "sea/moon")
+    assert "a write of sea/moon.md was killed" in t.status and "kb: " not in t.text()
+    t.press("j")
+    assert "killed" not in t.status
+    t.press("r")
+    assert "was killed" in t.status and "landed" not in "".join(t.page())
+    t = open_(ours, "open", "sea/moon", EDITOR="true")  # an edit writes, so it repairs first
+    t.press("e")
+    assert "had landed" in t.status and "landed" in "".join(t.page()) and "kb: " not in t.text()
+    assert ours.git(root, "status", "--porcelain") == ""
+
+
+@pytest.mark.live
+def test_kb_write_from_outside_is_seen(ours, open_):
+    t = open_(ours, "open", "sea/moon")
+    for n, key in enumerate((FOCUS, "r")):
+        text = f"# Moon\n\nversion {n}\n"
+        subprocess.run([KB, "write", "sea/moon.md", "--read", ours.json("show", "sea/moon")["version"], "--log", "- w"],
+                       input=text.encode(), env=ours.env, check=True, capture_output=True)
+        t.press(key)
+        assert f"version {n}" in t.page()
+
 
 @pytest.mark.rule
 def test_another_process_changes_the_page_that_is_open(sea, open_):

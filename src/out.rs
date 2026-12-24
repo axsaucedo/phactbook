@@ -12,7 +12,10 @@ use crate::{
 };
 use regex::RegexBuilder;
 use serde::Serialize;
-use std::io::{Write, stderr, stdout};
+use std::{
+    io::{Write, stderr, stdout},
+    sync::Mutex,
+};
 
 fn put(text: &str) {
     // A reader that has seen enough, as head does, is no error.
@@ -45,8 +48,28 @@ fn many(n: usize, what: &str) -> String {
     format!("{n} {what}{}", if n == 1 { "" } else { "s" })
 }
 
+/// What was said while the browser has the screen, or None when it goes to standard error.
+static KEPT: Mutex<Option<Vec<(Tone, String)>>> = Mutex::new(None);
+
+pub fn keep() {
+    *KEPT.lock().unwrap() = Some(vec![]);
+}
+
+pub fn kept() -> Vec<(Tone, String)> {
+    KEPT.lock().unwrap().as_mut().map(std::mem::take).unwrap_or_default()
+}
+
+/// Says what nobody has seen yet, and from then on says all at once.
+pub fn release() {
+    let left = KEPT.lock().unwrap().take();
+    left.into_iter().flatten().for_each(|(tone, message)| say(tone, &message));
+}
+
 /// Says something on standard error: a failure, or with Tone::Note a hint.
 pub fn say(tone: Tone, message: &str) {
+    if let Some(kept) = KEPT.lock().unwrap().as_mut() {
+        return kept.push((tone, message.into()));
+    }
     let mut s = Screen::new(&stderr());
     for (i, line) in message.lines().enumerate() {
         s.prose_after(if i == 0 { cell(tone, "kb: ") } else { plain("    ") }, line);

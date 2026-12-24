@@ -36,6 +36,11 @@ class Screen(pyte.Screen):
             self.dirty.update(range(self.lines))
         super().reset_mode(*modes, **kw)
 
+    def select_graphic_rendition(self, *attrs, private=False):
+        # vim asks for its keys with a private form of this, which no terminal takes for a colour.
+        if not private:
+            super().select_graphic_rendition(*attrs)
+
     @property
     def display(self):
         rows = []

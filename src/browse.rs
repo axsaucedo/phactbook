@@ -2,10 +2,13 @@
 use crate::{
     Res,
     base::{self, Base, Config, World},
+    change::{self, Draft},
     check, find, git,
     look::{Ink, Skin, Tone, Under, plain, visible, wrap},
+    out,
     pages::{Page, To, text},
     render::{Bit, Drawn, Row, bit, render},
+    write::Landed,
     wrong,
 };
 use ratatui::{
@@ -16,24 +19,31 @@ use ratatui::{
         cursor,
         event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers},
         execute,
-        terminal::{self, BeginSynchronizedUpdate, EndSynchronizedUpdate, EnterAlternateScreen, LeaveAlternateScreen},
+        terminal::{self, BeginSynchronizedUpdate, Clear, ClearType, EndSynchronizedUpdate, EnterAlternateScreen, LeaveAlternateScreen},
     },
     layout::Rect,
     style::{Modifier, Style},
 };
 use regex::Regex;
+use rustix::{
+    fs::{fcntl_getfl, fcntl_setfl},
+    termios::{OptionalActions, tcgetattr, tcsetattr},
+};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
     io::{IsTerminal, stdin, stdout},
     path::Path,
     process::{Command, Stdio},
+    sync::atomic::{AtomicBool, Ordering},
     time::{Duration, Instant},
 };
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
 const MOVE: f32 = 0.2;
+/// True while an editor has the terminal, where Ctrl-c is the editor's and does not end us.
+static LENT: AtomicBool = AtomicBool::new(false);
 const KEYS: &[(&str, &str)] = &[
     ("h l  Tab", "to the column beside"),
     ("j k  ↓ ↑", "move in a column"),
@@ -46,6 +56,8 @@ const KEYS: &[(&str, &str)] = &[
     ("b", "the pages that link here"),
     ("c", "what the check finds in this base"),
     ("Esc", "end a search, close a list"),
+    ("e", "edit this page, and commit it"),
+    ("a", "add a thought to your notes"),
     ("v", "this page in ph view"),
     ("r", "read the files again"),
     ("q", "quit, and start here next time"),
@@ -82,6 +94,13 @@ enum List {
     Search { text: String, all: bool },
     Backlinks { base: String, path: String },
     Findings { base: String },
+}
+
+/// What the last row asks for.
+enum Ask {
+    Thought,
+    /// The line for the log after an edit, and the one that a bare Enter takes.
+    Log(Box<Draft>, String),
 }
 
 /// A place to come back to.
@@ -167,6 +186,8 @@ struct App {
     /// The place before the list was opened.
     origin: Option<Place>,
     typing: bool,
+    /// A question, and what is typed so far.
+    asks: Option<(Ask, String)>,
     page: Option<(usize, String)>,
     drawn: Drawn,
     /// The width it is drawn for, or 0 when it is to be drawn again.
@@ -182,6 +203,8 @@ struct App {
     words: Option<Regex>,
     back: Vec<Place>,
     note: Option<(Tone, String)>,
+    /// Something else has drawn on the screen.
+    spoilt: bool,
     help: bool,
     /// A g that waits for the second one.
     g: bool,
@@ -190,6 +213,15 @@ struct App {
     glides: [Glide; 4],
     jumps: [bool; 2],
     skin: Skin,
+}
+
+/// How a write ended, for the last row.
+fn told(done: Res<(Landed, String)>) -> (Tone, String) {
+    match done {
+        Ok((l, _)) if l.commit.is_some() => (Tone::Good, format!("● {} is committed", l.page)),
+        Ok((_, why)) => (Tone::Note, why),
+        Err(f) => (Tone::Error, format!("not committed: {}", f.message)),
+    }
 }
 
 fn many(n: usize, what: &str) -> String {
@@ -641,9 +673,71 @@ impl App {
         self.note = Some(failed.map_or((Tone::Quiet, "shown in ph view".into()), |why| (Tone::Error, format!("ph view: {why}"))));
     }
 
-    fn ask(&mut self, change: impl FnOnce(&mut String, &mut bool)) {
-        if let Some(List::Search { text, all }) = &mut self.list {
-            change(text, all);
+    /// The page in the editor, at the first line in view. If its base has a log, the last row then asks for a line.
+    fn edit(&mut self) {
+        let Some((shelf, path)) = &self.page else { return self.note = Some((Tone::Quiet, "no page is open".into())) };
+        let (name, line) = (format!("{}/{path}", self.shelves[*shelf].name), self.anchor().line);
+        let draft = Draft::new(&name).and_then(|mut d| self.lend(|| d.edit(Some(line))).map(|()| d));
+        let draft = draft.and_then(|d| Ok((d.has_log() && d.stays()?.is_none(), d)));
+        let done = match draft {
+            Ok((true, draft)) => {
+                self.read_again();
+                let title = self.shown().map_or(name, |p| p.title.clone());
+                return self.asks = Some((Ask::Log(draft.into(), format!("- Edited {title}.")), String::new()));
+            }
+            Ok((false, draft)) => draft.land(None),
+            Err(f) => Err(f),
+        };
+        self.read_again();
+        self.note = Some(told(done));
+    }
+
+    /// Gives the terminal to a program in its normal state, and takes it back.
+    fn lend<T>(&mut self, run: impl FnOnce() -> Res<T>) -> Res<T> {
+        give_back();
+        let (modes, flags) = (tcgetattr(stdin()), fcntl_getfl(stdout()));
+        LENT.store(true, Ordering::Relaxed);
+        let done = run();
+        LENT.store(false, Ordering::Relaxed);
+        // An editor that was killed leaves the terminal as it had it, and what we find we would give back in the end.
+        if let Ok(modes) = modes {
+            let _ = tcsetattr(stdin(), OptionalActions::Flush, &modes);
+        }
+        // Neovim makes it non-blocking, and then a long frame would fail halfway.
+        if let Ok(flags) = flags {
+            let _ = fcntl_setfl(stdout(), flags);
+        }
+        if done.is_err() {
+            let _ = execute!(stdout(), event::DisableMouseCapture, event::PopKeyboardEnhancementFlags, cursor::SetCursorStyle::DefaultUserShape);
+        }
+        let _ = take_screen();
+        self.spoilt = true;
+        done
+    }
+
+    /// Ends a question. Nothing is lost when a thought cannot be kept: it stands there again.
+    fn answer(&mut self, yes: bool) {
+        let Some((ask, text)) = self.asks.take() else { return };
+        let empty = text.trim().is_empty();
+        let done = match &ask {
+            Ask::Thought if !yes || empty => return,
+            Ask::Thought => change::keep(&text).map(|l| (l, String::new())),
+            Ask::Log(..) if !yes => return self.note = Some((Tone::Note, "not committed: the log got no line".into())),
+            Ask::Log(draft, ready) => draft.land(Some(if empty { ready } else { &text })),
+        };
+        if let (Ask::Thought, Err(_)) = (&ask, &done) {
+            self.asks = Some((ask, text));
+        }
+        self.read_again();
+        self.note = Some(told(done));
+    }
+
+    /// Changes what is being typed.
+    fn ask(&mut self, change: impl FnOnce(&mut String)) {
+        if let Some((_, text)) = &mut self.asks {
+            change(text);
+        } else if let Some(List::Search { text, .. }) = &mut self.list {
+            change(text);
             self.fill();
         }
     }
@@ -651,21 +745,30 @@ impl App {
     fn type_key(&mut self, key: KeyEvent) {
         let control = key.modifiers.contains(KeyModifiers::CONTROL);
         match key.code {
+            KeyCode::Esc if self.asks.is_some() => self.answer(false),
+            KeyCode::Char('c') if control && self.asks.is_some() => self.answer(false),
+            KeyCode::Enter if self.asks.is_some() => self.answer(true),
             KeyCode::Esc => self.escape(),
             KeyCode::Char('c' | 'o') if control => self.escape(),
-            KeyCode::Char('u') if control => self.ask(|text, _| text.clear()),
-            KeyCode::Char('w') if control => self.ask(|text, _| text.truncate(text.trim_end().rfind(' ').map_or(0, |i| i + 1))),
+            KeyCode::Char('u') if control => self.ask(String::clear),
+            KeyCode::Char('w') if control => self.ask(|text| text.truncate(text.trim_end().rfind(' ').map_or(0, |i| i + 1))),
+            KeyCode::Backspace => self.ask(|text| {
+                text.truncate(text.grapheme_indices(true).next_back().map_or(0, |g| g.0));
+            }),
+            KeyCode::Char(c) if !control => self.ask(|text| text.push(c)),
+            _ if self.asks.is_some() => {}
             KeyCode::Char('n' | 'j') if control => self.go(1),
             KeyCode::Char('p' | 'k') if control => self.go(-1),
             KeyCode::Down => self.go(1),
             KeyCode::Up => self.go(-1),
-            KeyCode::Tab => self.ask(|_, all| *all = !*all),
+            KeyCode::Tab => {
+                if let Some(List::Search { all, .. }) = &mut self.list {
+                    *all = !*all;
+                    self.fill();
+                }
+            }
             KeyCode::Enter if self.items.is_empty() => self.note = Some((Tone::Quiet, "nothing to open".into())),
             KeyCode::Enter => self.enter(),
-            KeyCode::Backspace => self.ask(|text, _| {
-                text.truncate(text.grapheme_indices(true).next_back().map_or(0, |g| g.0));
-            }),
-            KeyCode::Char(c) if !control => self.ask(|text, _| text.push(c)),
             _ => {}
         }
     }
@@ -674,7 +777,7 @@ impl App {
     fn key(&mut self, key: KeyEvent) -> bool {
         self.note = None;
         let g = std::mem::take(&mut self.g);
-        if self.typing {
+        if self.typing || self.asks.is_some() {
             self.type_key(key);
             return true;
         }
@@ -729,6 +832,11 @@ impl App {
                     self.note = note.or(Some((Tone::Good, format!("● all well in {base}"))));
                 }
             }
+            KeyCode::Char('e') => self.edit(),
+            KeyCode::Char('a') => match World::new().and_then(|w| change::notes(&w)) {
+                Ok(_) => self.asks = Some((Ask::Thought, String::new())),
+                Err(f) => self.note = Some((Tone::Note, f.message)),
+            },
             KeyCode::Char('v') => self.view(),
             KeyCode::Char('r') => {
                 self.read_again();
@@ -743,7 +851,13 @@ impl App {
     fn take(&mut self, event: Event) -> bool {
         match event {
             Event::Key(k) if k.kind != KeyEventKind::Release => return self.key(k),
-            Event::Paste(text) if self.typing => self.ask(|all, _| all.push_str(&text.split_whitespace().collect::<Vec<_>>().join(" "))),
+            // Terminals send the end of a line as a carriage return. Only a thought has more than one line.
+            Event::Paste(text) if matches!(self.asks, Some((Ask::Thought, _))) => {
+                self.ask(|all| all.push_str(&text.replace("\r\n", "\n").replace('\r', "\n")));
+            }
+            Event::Paste(text) if self.typing || self.asks.is_some() => {
+                self.ask(|all| all.push_str(&text.split_whitespace().collect::<Vec<_>>().join(" ")));
+            }
             Event::FocusGained => self.read_again(),
             _ => {}
         }
@@ -1067,7 +1181,20 @@ impl App {
         let title = |text: &str| bit(format!(" {} ", visible(text)), Ink::new(Tone::Glow).how(Modifier::BOLD).on(Under::Deep));
         let mut pieces: Vec<(usize, Bit)> = vec![];
         let mut cursor = None;
-        if let (true, Some(List::Search { text, all })) = (self.typing, &self.list) {
+        if let Some((ask, text)) = &self.asks {
+            let (label, ready, hint) = match ask {
+                Ask::Thought => ("a thought", "", "Enter keeps it, Esc does not"),
+                Ask::Log(_, ready) => ("log line", ready.as_str(), "Enter commits, Esc does not"),
+            };
+            pieces.push((0, title(label)));
+            let room = area.width as usize / if self.note.is_some() { 3 } else { 1 };
+            // The end of a long text stays in view, since that is where one types.
+            let typed = plain(text).path().cut(room.saturating_sub(label.width() + 5).max(1)).into_text();
+            let start = label.width() + 5;
+            cursor = Some(start + typed.width());
+            pieces.push((0, if text.is_empty() { quiet(visible(ready)) } else { bit(typed, Ink::default()) }));
+            pieces.push((4, quiet(hint.into())));
+        } else if let (true, Some(List::Search { text, all })) = (self.typing, &self.list) {
             pieces.push((0, title(&format!("/ {text}"))));
             cursor = Some(pieces[0].1.text.width());
             pieces.push((4, quiet(if *all { "Tab: only this base".into() } else { "Tab: all bases".into() })));
@@ -1091,9 +1218,10 @@ impl App {
             }
         }
         if let Some((tone, text)) = &self.note {
-            pieces.insert(1, (0, bit(visible(text), Ink::new(*tone))));
+            let at = if self.asks.is_some() { 2 } else { 1 };
+            pieces.insert(at, (0, bit(visible(text), Ink::new(*tone))));
         }
-        let shown = !self.typing && self.focus > 0;
+        let shown = !self.typing && self.asks.is_none() && self.focus > 0;
         if let (true, Some(hit)) = (shown, self.hit) {
             pieces.push((2, quiet(format!("match {} of {}", hit + 1, self.drawn.hits.len()))));
         } else if let (true, Some(goal)) = (shown, self.link.and_then(|l| self.drawn.links.get(l))) {
@@ -1196,6 +1324,14 @@ fn give_back() {
 
 /// The browser, from a page or from where it last ended.
 pub fn open(page: Option<&str>) -> Res<i32> {
+    // What is said beside an answer goes to the last row, and not over the screen.
+    out::keep();
+    let done = browse(page);
+    out::release();
+    done
+}
+
+fn browse(page: Option<&str>) -> Res<i32> {
     let start = page.map(|p| World::new()?.page(p)).transpose()?.map(|(base, path)| (base.name, path));
     if !terminals() {
         return Err(wrong("the browser needs a terminal. 'kb show PAGE' prints a page"));
@@ -1211,6 +1347,9 @@ pub fn open(page: Option<&str>) -> Res<i32> {
     let mut signals = signal_hook::iterator::Signals::new([SIGTERM, SIGHUP, SIGINT]).map_err(fail)?;
     std::thread::spawn(move || {
         for signal in signals.forever() {
+            if signal == SIGINT && LENT.load(Ordering::Relaxed) {
+                continue;
+            }
             // Held to the end, so that no half of a frame lands on the screen that was given back.
             let _hold = stdout().lock();
             give_back();
@@ -1235,11 +1374,22 @@ impl App {
     fn run(&mut self) -> std::io::Result<()> {
         let mut term = Terminal::new(CrosstermBackend::new(stdout()))?;
         loop {
+            for (tone, text) in out::kept() {
+                self.note = Some(match self.note.take() {
+                    Some((tone, note)) if note.contains(&text) => (tone, note),
+                    Some((tone, note)) => (tone, format!("{note}. {text}")),
+                    None => (tone, text),
+                });
+            }
             // Asked before the frame is drawn, so that the last one shows everything at rest.
             let mut moves = self.glides.iter().any(Glide::moves);
             {
                 let _hold = stdout().lock();
                 execute!(stdout(), BeginSynchronizedUpdate)?;
+                if std::mem::take(&mut self.spoilt) {
+                    execute!(stdout(), Clear(ClearType::All))?;
+                    term = Terminal::new(CrosstermBackend::new(stdout()))?;
+                }
                 term.draw(|f| self.draw(f))?;
                 execute!(stdout(), EndSynchronizedUpdate)?;
             }
