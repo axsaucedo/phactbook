@@ -32,11 +32,11 @@ class Box:
         self.env = {"PATH": "/usr/bin:/bin", "HOME": str(self.home), "KB_CONFIG": str(self.config), "LANG": "en_US.UTF-8",
                     "TERM": "xterm-256color", "GIT_OPTIONAL_LOCKS": "0", "GIT_CEILING_DIRECTORIES": str(root)}
 
-    def run(self, *args, cwd=None, env=None):
+    def run(self, *args, cwd=None, env=None, data=None):
         if not KB.is_file():
             pytest.fail(f"no program at {KB}: build it first")
         return subprocess.run([KB, *map(str, args)], cwd=cwd or self.root, env={**self.env, **(env or {})},
-                              stdin=subprocess.DEVNULL, capture_output=True, timeout=SLOW)
+                              capture_output=True, timeout=SLOW, **({"stdin": subprocess.DEVNULL} if data is None else {"input": data}))
 
     def kb(self, *args, code=0, own_codes=False, **more):
         """Run kb into a pipe and return what it prints. Wants the exit code, a reason for a failure and no control code.
@@ -48,6 +48,12 @@ class Box:
         assert own_codes or not CONTROL.search(out + err), f"kb {args}: a control code in a pipe: {out + err!r}"[:3000]
         assert code < 2 or err.strip() and not out, f"kb {args}: exit {code} has to say why on standard error, and only there: {out!r}"
         return out
+
+    def kb_error(self, *args, code, **more):
+        """The reason that kb gives for a failure."""
+        r = self.run(*args, **more)
+        assert r.returncode == code and r.stderr.strip() and not r.stdout, (args, r)
+        return r.stderr.decode()
 
     def json(self, *args, **more):
         return json.loads(self.kb(*args, "--json", **more))
