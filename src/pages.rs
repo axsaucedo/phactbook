@@ -11,9 +11,10 @@ use serde::Serialize;
 use std::{
     collections::{BTreeSet, HashMap},
     fs,
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     rc::Rc,
 };
+use unicode_normalization::UnicodeNormalization;
 
 fn may_be_page(path: &str) -> bool {
     path.ends_with(".md") && !path.split('/').any(|part| part.starts_with('.'))
@@ -79,6 +80,8 @@ pub struct Link {
     pub line: usize,
     pub wiki: bool,
     image: bool,
+    /// Whether it stands in a list item or in a table row.
+    pub listed: bool,
 }
 
 /// A paragraph, a list item or a table row, which may state a claim, or a heading, which only may hold a grade.
@@ -140,6 +143,27 @@ pub fn text(raw: &[u8]) -> String {
     }
 }
 
+/// The file name of a note: spike 02.
+pub fn slug(title: &str) -> String {
+    let mut out = String::new();
+    for c in title.nfc().flat_map(char::to_lowercase) {
+        let c = if c.is_alphanumeric() { c } else { '-' };
+        if out.len() + c.len_utf8() > 100 {
+            break;
+        }
+        if c != '-' || !(out.is_empty() || out.ends_with('-')) {
+            out.push(c);
+        }
+    }
+    let out = out.trim_end_matches('-');
+    if out.is_empty() { "untitled".into() } else { out.into() }
+}
+
+fn line_at(raw: &[u8], number: usize) -> String {
+    let line = raw.split(|b| *b == b'\n').nth(number - 1).unwrap_or_default();
+    String::from_utf8_lossy(line.strip_suffix(b"\r").unwrap_or(line)).into_owned()
+}
+
 fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
@@ -174,6 +198,7 @@ impl Page {
         let (mut paragraphs, mut in_item): (Vec<bool>, Vec<usize>) = (vec![], vec![]);
         let (mut bold, mut heading, mut front) = (None::<String>, String::new(), String::new());
         let (mut quiet, mut in_front, mut in_title) = (false, false, false);
+        let mut in_row = false;
         for (event, range) in Parser::new_ext(text, opts).into_offset_iter() {
             let line = breaks.partition_point(|b| *b < range.start) + 1;
             match event {
@@ -184,7 +209,10 @@ impl Page {
                     b.start(false);
                     in_item.push(b.open.len());
                 }
-                Event::Start(Tag::TableRow) => b.start(false),
+                Event::Start(Tag::TableRow) => {
+                    b.start(false);
+                    in_row = true;
+                }
                 Event::Start(Tag::Paragraph) => {
                     let new = in_item.last() != Some(&b.open.len());
                     paragraphs.push(new);
@@ -197,7 +225,7 @@ impl Page {
                     b.start(true);
                 }
                 Event::End(end @ (TagEnd::Item | TagEnd::TableRow | TagEnd::Heading(_) | TagEnd::Paragraph)) => {
-                    in_title = false;
+                    (in_title, in_row) = (false, false);
                     if end == TagEnd::Item {
                         in_item.pop();
                     }
@@ -212,7 +240,13 @@ impl Page {
                     if let Tag::Link { link_type, dest_url, .. } | Tag::Image { link_type, dest_url, .. } = tag {
                         // A bare address is no text of the page, so its digits are no claim.
                         quiet = matches!(link_type, LinkType::Autolink | LinkType::Email);
-                        links.push(Link { target: dest_url.to_string(), line, wiki: matches!(link_type, LinkType::WikiLink { .. }), image });
+                        links.push(Link {
+                            target: dest_url.to_string(),
+                            line,
+                            wiki: matches!(link_type, LinkType::WikiLink { .. }),
+                            image,
+                            listed: in_row || !in_item.is_empty(),
+                        });
                     }
                 }
                 Event::Start(Tag::Strong) => bold = Some(String::new()),
@@ -290,7 +324,29 @@ fn decode(s: &str) -> String {
 
 impl Base {
     pub fn is_page(&self, path: &str) -> bool {
-        self.pages.binary_search_by(|p| p.as_str().cmp(path)).is_ok()
+        self.pages.binary_search_by(|p| p.as_str().cmp(path)).is_ok() || self.imagined.as_deref() == Some(path)
+    }
+
+    /// Treats a page as if it were there, so that links to it resolve before it is written and after it is gone.
+    pub fn imagine(&mut self, path: &str) {
+        self.imagined = Some(path.into());
+        self.folders.take();
+    }
+
+    /// The line of a text of the index that belongs to a page: the first item or row with a link to it, else the first line with one.
+    pub fn line_of(&self, index: &str, raw: &[u8], page: &str) -> Option<String> {
+        let text = Page::parse(index, raw.to_vec(), self.links() == Links::Wiki);
+        let mut to: Vec<&Link> = text.links.iter().filter(|l| self.page_of(&self.resolve(index, l)).as_deref() == Some(page)).collect();
+        to.sort_by_key(|l| !l.listed);
+        to.first().map(|l| line_at(raw, l.line))
+    }
+
+    /// The last line that links to a page in the same folder.
+    pub fn last_line_beside(&self, index: &str, raw: &[u8], page: &str) -> Option<String> {
+        let folder = |p: &str| p.rsplit_once('/').map_or(String::new(), |(f, _)| f.into());
+        let text = Page::parse(index, raw.to_vec(), self.links() == Links::Wiki);
+        let beside = |l: &&Link| self.page_of(&self.resolve(index, l)).is_some_and(|p| p != index && folder(&p) == folder(page));
+        text.links.iter().filter(beside).map(|l| l.line).max().map(|n| line_at(raw, n))
     }
 
     pub fn read(&self, path: &str) -> Page {
@@ -315,7 +371,12 @@ impl Base {
         }
         let entries = fs::read_dir(dir).into_iter().flatten().flatten();
         let names = entries.filter_map(|e| Some((e.file_name().to_string_lossy().into_owned(), fs::metadata(e.path()).ok()?.is_dir())));
-        let names = Rc::new(names.collect::<HashMap<_, _>>());
+        let mut names = names.collect::<HashMap<_, _>>();
+        let imagined = self.imagined.as_ref().map(|p| self.root.join(p));
+        if let Some(Component::Normal(next)) = imagined.as_ref().and_then(|p| p.strip_prefix(dir).ok()?.components().next()) {
+            names.entry(next.to_string_lossy().into()).or_insert(imagined != Some(dir.join(next)));
+        }
+        let names = Rc::new(names);
         self.folders.borrow_mut().insert(dir.into(), names.clone());
         names
     }
@@ -387,7 +448,8 @@ impl Base {
             return To::File(page.into());
         }
         let files = self.files.get_or_init(|| {
-            let mut all: Vec<_> = walk(&self.root, "", &|name| name == ".git").into_iter().map(|f| (f.to_lowercase(), f)).collect();
+            let there = walk(&self.root, "", &|name| name == ".git").into_iter();
+            let mut all: Vec<_> = there.chain(self.imagined.clone()).map(|f| (f.to_lowercase(), f)).collect();
             all.sort_by_cached_key(|(_, f)| (f.matches('/').count(), f.chars().count(), f.clone()));
             all
         });
@@ -437,11 +499,7 @@ pub fn show(base: &Base, path: &str) -> Res<Shown> {
         return Err(wrong(format!("{}/{path}: {why}", base.name)));
     }
     // From the bytes that were read, not from the file, which may have changed since.
-    let hash = git::run(&base.root, &["hash-object", "--stdin"], &page.raw)?;
-    let version = String::from_utf8_lossy(&hash.stdout).trim().to_string();
-    if !hash.status.success() || version.is_empty() {
-        return Err(wrong(format!("git gives no version: {}", String::from_utf8_lossy(&hash.stderr).trim())));
-    }
+    let version = git::version(&base.root, &page.raw)?;
     let id = |p: String| format!("{}/{p}", base.name);
     let link = |l: &Link| ShownLink { target: l.target.clone(), page: base.page_of(&base.resolve(path, l)).map(id), line: l.line };
     let mut backlinks = vec![];

@@ -1,8 +1,10 @@
 """kb help and kb skill come from the one table of commands, and what they say is true of the program."""
 import json
 import re
+import subprocess
 
 import pytest
+from conftest import KB
 
 pytestmark = pytest.mark.rule  # ADR-003
 
@@ -34,8 +36,13 @@ def test_help_and_skill_name_only_what_exists(kb, commands):
 
 def test_the_fields_of_the_skill_are_those_of_the_program(kb):
     root = kb.base("w", {"index.md": "[a](a.md)\n[b](gone.md)\n", "a.md": "moon\n[i](index.md)\n"}, rules='index = "index.md"\n')
-    said = {"add": kb.json("add", root), "bases": kb.json("bases")[0], "pages": kb.json("pages")[0], "show": kb.json("show", "w/index"),
-            "find": kb.json("find", "moon")[0], "check": kb.json("check", code=1)[0], "remove": kb.json("remove", "w")}
+    added = kb.json("add", root)
+    kb.config.with_name("text").write_text("new\n")
+    with open(kb.config.with_name("text")) as text:
+        wrote = json.loads(subprocess.run([KB, "write", "w/new", "--new", "--json"], stdin=text, env=kb.env, capture_output=True, check=True).stdout)
+    said = {"add": added, "bases": kb.json("bases")[0], "pages": kb.json("pages")[0], "show": kb.json("show", "w/index"),
+            "find": kb.json("find", "moon")[0], "check": kb.json("check", code=1)[0], "write": wrote, "history": kb.json("history", "w/new")[0],
+            "diff": kb.json("diff", "w/new"), "undo": kb.json("undo", "w/new"), "remove": kb.json("remove", "w")}
     skill = kb("skill").out
     for name, value in said.items():
         part = re.search(rf"^### kb {name}\b.*?(?=^#|\Z)", skill, re.M | re.S)[0]

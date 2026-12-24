@@ -194,16 +194,7 @@ impl Screen {
     pub fn title(&mut self, cells: &[Cell]) {
         let mut all = vec![];
         for c in cells {
-            all.extend([
-                plain(if all.is_empty() && self.terminal {
-                    " "
-                } else if all.is_empty() {
-                    ""
-                } else {
-                    "  "
-                }),
-                c.clone(),
-            ]);
+            all.extend([plain(if all.is_empty() { "" } else { "  " }), c.clone()]);
         }
         if !self.terminal {
             return self.paint(&all, None);
@@ -246,8 +237,8 @@ impl Screen {
         }
     }
 
-    /// The text of a page: exact in a pipe. On a terminal it is made harmless, and its headings glow.
-    pub fn text(&mut self, text: &str) {
+    /// A long text: exact in a pipe. On a terminal it is made harmless, and each line has its tone.
+    pub fn text(&mut self, text: &str, mut tone: impl FnMut(&str) -> Tone) {
         if !self.terminal {
             self.out.push_str(text);
             if !text.is_empty() && !text.ends_with('\n') {
@@ -255,12 +246,19 @@ impl Screen {
             }
             return;
         }
-        let mut code = false;
         for line in text.lines() {
-            code ^= line.trim_start().starts_with("```") || line.trim_start().starts_with("~~~");
-            let heading = !code && line.starts_with('#') && line.trim_start_matches('#').starts_with(' ');
             let text = line.split('\t').map(visible).collect::<Vec<_>>().join("\t");
-            self.paint(&[Cell { text, tone: if heading { Tone::Glow } else { Tone::Plain }, path: false }], None);
+            self.paint(&[Cell { text, tone: tone(line), path: false }], None);
         }
+    }
+}
+
+/// The tones of Markdown: a heading glows, but not in a block of code.
+pub fn markdown() -> impl FnMut(&str) -> Tone {
+    let mut code = false;
+    move |line| {
+        code ^= line.trim_start().starts_with("```") || line.trim_start().starts_with("~~~");
+        let heading = !code && line.starts_with('#') && line.trim_start_matches('#').starts_with(' ');
+        if heading { Tone::Glow } else { Tone::Plain }
     }
 }

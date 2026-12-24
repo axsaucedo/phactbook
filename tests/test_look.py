@@ -119,6 +119,12 @@ def test_elsewhere_what_glows_turns_by_its_place(sea, call, env):
     assert len(others - {AMBER, GREEN, RED}) <= 2, others  # the text on the title line and the secondary text
 
 
+def test_the_turn_begins_in_the_exact_purple_on_the_first_letter(sea):
+    for call in (["bases"], ["pages"], ["check"], ["find", "tide"], ["help"], ["show", "sea/index"]):
+        char, x, fg, _ = cells(screen(sea, *call)[0])[0][0]
+        assert (x, fg) == (0, TURN[0]) and char != " ", call
+
+
 def test_states_have_their_colour_and_their_mark_and_nothing_else_has(sea):
     lines = [cells(line)[0] for line in screen(sea, "check", at=sea.folder)]
     marks = {(char, fg) for line in lines for char, _, fg, _ in line if char in "✕▲●"}

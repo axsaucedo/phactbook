@@ -2,11 +2,12 @@
 use crate::{
     Args, Res,
     base::{self, Base, Complete, Config, Entry, Links, Rules},
+    change::own_rules,
     check, git, log,
     look::Tone,
     out,
     pages::{Page, To, text},
-    refused, wrong,
+    wrong,
 };
 use regex::Regex;
 use serde::Serialize;
@@ -72,7 +73,7 @@ pub fn add(a: &Args) -> Res<i32> {
         free(&Config::load()?)?;
         let own = a.has("--own") && !has;
         if own {
-            landed = Some(commit_rules(&base)?);
+            landed = Some(own_rules(&base)?);
         }
         let rules = if has { stored } else { Some(base.rules.clone()).filter(|_| !own) };
         Config::change(|config| {
@@ -93,39 +94,8 @@ pub fn add(a: &Args) -> Res<i32> {
             out::say(Tone::Note, "kb writes only into a base with its own kb.toml. 'kb add PATH --accept --own' writes one");
         }
     }
-    out::added(&added, landed.as_deref(), a.json);
+    out::added(&added, landed.as_ref(), a.json);
     Ok(0)
-}
-
-/// Writes kb.toml and commits this one path. Whatever else is staged or changed stays as it is.
-fn commit_rules(base: &Base) -> Res<String> {
-    let root = &base.root;
-    let Some(repo) = &base.repo else {
-        return Err(refused(format!("{} is not in git, and --own commits kb.toml. Run 'git init' there first", root.display())));
-    };
-    let Some(branch) = git::ask(root, &["symbolic-ref", "-q", "--short", "HEAD"])? else {
-        return Err(refused(format!("{} is on no branch, so a commit there would get lost", repo.top.display())));
-    };
-    let file = root.join("kb.toml");
-    let text = toml::to_string(&base.rules).map_err(|e| wrong(e.to_string()))?;
-    let made = fs::OpenOptions::new().write(true).create_new(true).open(&file).and_then(|mut f| std::io::Write::write_all(&mut f, text.as_bytes()));
-    made.map_err(|e| wrong(format!("{}: {e}", file.display())))?;
-    // git commits a path by name only when it knows it, and -N makes it known without staging its content.
-    let steps: [&[&str]; 2] = [
-        &["add", "-N", "--", "kb.toml"],
-        &["-c", "commit.gpgsign=false", "commit", "-q", "--only", "-m", "docs: add the rules of this knowledge base", "--", "kb.toml"],
-    ];
-    for step in steps {
-        let r = git::run(root, step, b"")?;
-        if !r.status.success() {
-            git::ask(root, &["rm", "-q", "--cached", "-f", "--ignore-unmatch", "--", "kb.toml"])?;
-            fs::remove_file(&file).ok();
-            let why = format!("{}{}", String::from_utf8_lossy(&r.stderr), String::from_utf8_lossy(&r.stdout));
-            return Err(wrong(format!("kb.toml is not committed, and nothing is changed: {}", why.trim())));
-        }
-    }
-    let commit = git::ask(root, &["rev-parse", "HEAD"])?.unwrap_or_default();
-    Ok(format!("commit {} on {branch} in {}", commit.chars().take(12).collect::<String>(), root.display()))
 }
 
 /// How many links that lead somewhere are written in each style.

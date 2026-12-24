@@ -3,6 +3,7 @@ import os
 import pty
 import re
 import subprocess
+import unicodedata
 
 import pytest
 from conftest import KB, put
@@ -184,6 +185,16 @@ def test_a_hook_of_git_that_calls_kb_does_not_lead_it_astray(kb):
     kb("add", root)
     astray = {"GIT_DIR": str(other / ".git"), "GIT_INDEX_FILE": str(other / ".git/index")}
     assert [p["page"] for p in kb.json("pages", env=astray)] == ["w/a.md"]
+
+
+def test_every_control_character_is_escaped_in_json(kb):
+    odd = "".join(map(chr, [*range(1, 9), 11, 12, *range(14, 32), *range(127, 160)]))
+    kb("add", kb.base("w", {"a.md": f"---\ntitle: 'T{chr(0x9B)}31m'\n---\n\nmoon {odd}\n"}, rules=""))
+    for call in (["pages"], ["show", "w/a"], ["find", "moon"]):
+        out = kb(*call, "--json").out
+        assert not [c for c in out if c != "\n" and unicodedata.category(c) == "Cc"]
+        assert "\\" "u009b" in out
+    assert kb.json("show", "w/a")["title"] == f"T{chr(0x9B)}31m" and odd in kb.json("show", "w/a")["text"]
 
 
 def test_text_from_pages_is_shown_and_not_obeyed_on_a_terminal(kb):

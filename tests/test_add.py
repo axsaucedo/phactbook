@@ -85,7 +85,7 @@ def test_own_is_refused_where_it_cannot_commit(kb):
     hook = hooked / ".git/hooks/pre-commit"
     hook.write_text("#!/bin/sh\necho no commits today >&2\nexit 1\n")
     hook.chmod(0o755)
-    assert "no commits today" in kb("add", hooked, "--accept", "--own", code=2).err
+    assert "no commits today" in kb("add", hooked, "--accept", "--own", code=3).err  # ADR-002: refused, and nothing changed
     assert kb.git(hooked, "status", "--porcelain") == ""
     assert not any((r / "kb.toml").exists() for r in (bare, loose, hooked)) and kb.json("bases") == []
     kb("add", loose, "--own", code=2)
