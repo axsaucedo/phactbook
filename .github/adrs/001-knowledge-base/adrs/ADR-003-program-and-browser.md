@@ -36,7 +36,8 @@ Options may stand anywhere after the command, and `--json` also before it. `--na
 | `find` | those of `pages`, and `matches` (`line`, `text`): the first line for each word |
 | `check` | the fields of a finding |
 | `history` | `commit`, `date`, `author`, `subject` |
-| writes | `page`, `commit`, `branch`, `folder`, `repaired` |
+| `diff` | `page`, `commit` or null when it is uncommitted, `diff` |
+| writes | `page`, `commit` (full id, or null when nothing was committed), `branch`, `folder` (of the base, in this checkout), `repaired` (the page that was repaired, or null) |
 | `import`, `export` | `commit` or `folder`, `counts`, `reports` |
 
 `pages --json` lists archived pages too, with `archived` true; the text leaves them out and says how many. Archived is what lies in a top folder `archive/`.
