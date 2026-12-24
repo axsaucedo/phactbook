@@ -95,13 +95,21 @@ struct Place {
     link: Option<usize>,
 }
 
+/// The first row in view: a byte of the source and its line, and the row and the width it had, which say it exactly.
+#[derive(Clone, Copy, Default)]
+struct Anchor {
+    at: usize,
+    line: usize,
+    row: usize,
+    width: usize,
+}
+
 /// Where the page is to stand once it is drawn.
 #[derive(Clone, Default)]
 enum Seat {
     #[default]
     Top,
-    /// A byte of the source first in view, and the row and the width it had, which say it exactly.
-    At(usize, usize, usize),
+    At(Anchor),
     /// The first row of a line at the top.
     From(usize),
     /// A line with something before it in view.
@@ -166,6 +174,9 @@ struct App {
     height: usize,
     top: usize,
     seat: Seat,
+    /// Where the reader left the page, and the row that this is at now. A window that changes its size moves only the second.
+    anchor: Anchor,
+    put_at: usize,
     link: Option<usize>,
     hit: Option<usize>,
     words: Option<Regex>,
@@ -380,13 +391,12 @@ impl App {
 
     fn here(&self) -> Option<Place> {
         let node = self.node()?;
-        let at = self.drawn.rows.get(self.top).map_or(0, |r| r.at);
         Some(Place {
             base: self.shelves[self.page.as_ref().map_or(node.shelf, |p| p.0)].name.clone(),
             folder: node.folder.clone(),
             path: self.page.as_ref().map(|p| p.1.clone()),
             focus: self.focus,
-            seat: Seat::At(at, self.top, self.width),
+            seat: Seat::At(self.anchor()),
             link: self.link,
         })
     }
@@ -452,15 +462,17 @@ impl App {
             }
         } else if self.words.take().is_some() {
             // The rows are the same without the marks, so the page stays where it is.
-            self.seat = self.seat_now();
-            (self.hit, self.width) = (None, 0);
+            (self.seat, self.hit, self.width) = (Seat::At(self.anchor()), None, 0);
         } else {
             self.link = None;
         }
     }
 
-    fn seat_now(&self) -> Seat {
-        Seat::At(self.drawn.rows.get(self.top).map_or(0, |r| r.at), self.top, self.width)
+    fn anchor(&self) -> Anchor {
+        match self.drawn.rows.get(self.top) {
+            Some(r) if self.top != self.put_at => Anchor { at: r.at, line: r.line, row: self.top, width: self.width },
+            _ => self.anchor,
+        }
     }
 
     /// Opens the chosen row of a list for good, or goes on into the page.
@@ -471,7 +483,7 @@ impl App {
             return;
         }
         let (base, path) = (self.shelves[item.shelf].name.clone(), item.path.clone());
-        let seat = self.seat_now();
+        let seat = Seat::At(self.anchor());
         let (words, hit, link, origin) = (self.words.clone(), self.hit, self.link, self.origin.clone());
         if self.open(&base, &path, seat) {
             (self.words, self.hit, self.link) = (words, hit, link);
@@ -572,7 +584,7 @@ impl App {
         };
         let source = |p: &Page| text(&p.raw).trim_start_matches('\u{feff}').to_string();
         let old = self.shown().map(source).unwrap_or_default();
-        let (at, line) = self.drawn.rows.get(self.top).map_or((0, 1), |r| (r.at, r.line));
+        let anchor = self.anchor();
         let page = self.page.as_ref().map(|(s, p)| (self.shelves[*s].name.clone(), p.clone()));
         let node = self.node().map(|n| (self.shelves[n.shelf].name.clone(), n.folder.clone()));
         let chosen = self.item().map(|i| (i.path.clone(), i.line));
@@ -600,10 +612,13 @@ impl App {
         }
         let (old, new): (Vec<&str>, Vec<&str>) = (old.split('\n').collect(), new.split('\n').collect());
         let start = |lines: &[&str], n: usize| lines[..n].iter().map(|l| l.len() + 1).sum::<usize>();
-        let line = (line - 1).min(old.len() - 1);
+        let line = anchor.line.saturating_sub(1).min(old.len() - 1);
         let near = (0..new.len()).filter(|n| new[*n] == old[line]).min_by_key(|n| n.abs_diff(line));
-        let at = near.map_or_else(|| start(&new, line.min(new.len() - 1)), |n| start(&new, n) + at.saturating_sub(start(&old, line)));
-        self.show(Some((shelf, path)), Seat::At(at, self.top, self.width));
+        let to = near.unwrap_or(line.min(new.len() - 1));
+        // Below zero for the blank row before a line.
+        let within = if near.is_some() { anchor.at as isize - start(&old, line) as isize } else { 0 };
+        let at = start(&new, to).saturating_add_signed(within);
+        self.show(Some((shelf, path)), Seat::At(Anchor { at, line: to + 1, ..anchor }));
         (self.link, self.hit) = (link, hit);
         if self.list.is_none() {
             self.words = words;
@@ -750,17 +765,26 @@ impl App {
 
     /// Draws the page again when it or its width is new, and puts it where it is to stand.
     fn fit(&mut self, width: usize, height: usize) {
-        self.height = height.max(1);
-        if width != self.width {
-            if self.width != 0 {
-                self.seat = self.seat_now();
+        let (width, height) = (width.max(1), height.max(1));
+        if self.width != 0 {
+            self.anchor = self.anchor();
+            if (width, height) != (self.width, self.height) {
+                self.seat = Seat::At(self.anchor);
+                self.jumps[0] = true;
             }
+        }
+        let sits = (width, height) != (self.width, self.height);
+        self.height = height;
+        if width != self.width {
             let page = self.page.as_ref().and_then(|(s, p)| Some((&self.base(*s)?.0, self.find(*s, p)?)));
             self.drawn = page.map_or_else(Drawn::default, |(base, page)| render(base, page, width, self.words.as_ref()));
             self.width = width;
+        }
+        if sits {
             self.sit();
         }
         self.top = self.top.min(self.end());
+        self.put_at = self.top;
         self.link = self.link.filter(|l| *l < self.drawn.links.len());
         self.hit = self.hit.filter(|h| *h < self.drawn.hits.len());
     }
@@ -769,12 +793,18 @@ impl App {
         let rows = &self.drawn.rows;
         let above = |row: usize| row.saturating_sub(self.height / 3);
         let at_line = |line: usize| if line > 1 { rows.iter().rposition(|r| r.line <= line).unwrap_or(0) } else { 0 };
+        let mut kept = None;
         self.top = match std::mem::replace(&mut self.seat, Seat::Top) {
             Seat::Top => 0,
-            Seat::At(at, row, width) if width == self.width && rows.get(row).is_some_and(|r| r.at == at) => row,
-            Seat::At(at, ..) => {
-                let row = rows.partition_point(|r| r.at < at);
-                if rows.get(row).is_some_and(|r| r.at == at) { row } else { row.saturating_sub(1) }
+            Seat::At(anchor) => {
+                let Anchor { at, row, width, .. } = anchor;
+                kept = Some(anchor);
+                if width == self.width && rows.get(row).is_some_and(|r| r.at == at) {
+                    row
+                } else {
+                    let row = rows.partition_point(|r| r.at < at);
+                    if rows.get(row).is_some_and(|r| r.at == at) { row } else { row.saturating_sub(1) }
+                }
             }
             Seat::From(line) => rows.iter().position(|r| r.line >= line).unwrap_or(0),
             Seat::Line(line) => {
@@ -787,6 +817,10 @@ impl App {
             }
             Seat::Head(name) => self.drawn.heads.iter().find(|h| h.0 == name).map_or(0, |h| h.1),
         };
+        // The end of the page may stop it before the row it was to have, and going on from there is no move of the reader.
+        let top = self.top.min(self.end());
+        let row = |r: &Row| Anchor { at: r.at, line: r.line, row: top, width: self.width };
+        self.anchor = kept.or_else(|| self.drawn.rows.get(top).map(row)).unwrap_or_default();
     }
 
     fn draw(&mut self, f: &mut Frame) {
@@ -1187,7 +1221,7 @@ pub fn open(page: Option<&str>) -> Res<i32> {
     give_back();
     done.map_err(fail)?;
     if let Some((shelf, path)) = &app.page {
-        let line = app.drawn.rows.get(app.top).map_or(1, |r| r.line);
+        let line = app.anchor().line;
         Last { page: format!("{}/{path}", app.shelves[*shelf].name), line, focus: app.focus }.save()?;
     }
     Ok(0)

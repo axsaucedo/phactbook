@@ -122,6 +122,25 @@ def test_a_window_of_any_size_keeps_the_place(sea, open_):
 
 
 @pytest.mark.rule
+def test_the_way_through_small_windows_leads_back_to_the_same_picture(kb, open_):
+    long = [f"Paragraph {n} of the page. " + "It is long enough to be broken where the window is narrow. " * 6 for n in range(100)]
+    kb("add", kb.base("wiki", {"long.md": "# Long\n\n" + "\n\n".join(long) + "\n"}, rules=""))
+    t = open_(kb, "open", "wiki/long", rows=36)
+    t.press("\x04", "\x04", "\x04", "j")
+    before, first = t.text(), t.page()[0]
+    for cols, rows in ((60, 36), (200, 50), (40, 10), (5, 2), (1, 1), (130, 36), (80, 24), (300, 400), (130, 1), (130, 36)):
+        n = t.resize(cols, rows)
+        t.wait(lambda: t.frames() > n)
+        if rows >= 10:
+            words = " ".join(t.page()).split()
+            assert " ".join(first.split()[:4]) in " ".join(words), (cols, rows)
+    assert t.text() == before
+    t.resize(40, 10)
+    t.press("j")  # a step of the reader's own is a new place
+    assert t.page()[0] != first
+
+
+@pytest.mark.rule
 def test_a_narrow_window_shows_the_column_with_the_focus(sea, open_):
     t = open_(sea, cols=50)
     assert [t.title(n).split()[0] for n in range(len(t.columns()))] == ["bases", "sea"]
