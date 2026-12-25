@@ -83,14 +83,15 @@ def test_in_a_worktree_a_name_means_the_folder_of_this_checkout(box, stand):
 
 @pytest.mark.live
 def test_in_a_worktree_whose_branch_does_not_have_the_base(box):
-    """Two of three bases are here. The third is still the registered folder, for reading and for writing."""
+    """Two of three bases are here. The third is still the registered folder for reading. A write there would land on another branch than the one you stand on, so it is refused."""
     fleet = Fleet(box)
     top = fleet.tree
     assert "agent" in box.json("show", "sea/tides", cwd=top)["text"]
     assert set(box.pages(cwd=top)) == {"tides.md", "winds/trade.md", "rope.md", "squid.md"}, "no base is lost, and none is an error"
     assert box.json("show", "late/squid", cwd=top)["text"] == "# Squid\n" and box.check("late", cwd=top) == []
-    got = box.json("write", "late/new", "--new", cwd=top, data=b"# New\n")
-    assert (got["branch"], got["folder"]) == ("main", str(fleet.main / "docs/late")) and fleet.on("main") == [got["commit"], *fleet.start]
+    assert "late" in box.kb_error("write", "late/new", "--new", cwd=top, data=b"# New\n", code=3)
+    fleet.untouched()
+    assert box.json("write", "late/new", "--new", cwd="/", data=b"# New\n")["branch"] == "main", "from outside the worktree nothing is in the way"
     assert not (top / "docs/late").exists() and box.git(top, "status", "--porcelain") == "", "and it does not begin to be here"
 
 
