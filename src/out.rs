@@ -206,6 +206,10 @@ pub fn import(l: &Landed, counts: &mut Counts, all: &[Report], as_json: bool) {
     let mut rows: Vec<_> = NOTES.iter().filter(|(key, _)| n(key) > 0).map(|(key, what)| row(n(key), what)).collect();
     rows.push(row(n("notes"), "in all"));
     s.table(&rows, 0, true);
+    if n("deleted") > 0 {
+        s.prose(Tone::Plain, "To get back what was deleted here, revert the commit that removed it. This lists these commits with their pages:");
+        s.whole(&format!("git -C {} log --diff-filter=D --oneline --name-only", shell(&l.folder.to_string_lossy())));
+    }
     if n("compared") > 0 {
         s.prose(Tone::Plain, &format!("Compared with Joplin after writing: {}, and each says what its note says.", many(n("compared"), "page")));
     }

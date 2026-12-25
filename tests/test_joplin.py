@@ -379,6 +379,26 @@ def test_a_page_whose_id_was_rewritten_keeps_its_words(running, two):
 
 
 @live
+def test_the_way_back_after_an_import_was_reverted(running, two):
+    kb, root, work, home, n, add = two
+    add("one", "two")
+    settle(running.p)
+    take(kb, running.p)
+    made = pages(root)[0].values()
+    kb.git(root, "revert", "--no-edit", "HEAD")
+    gone = kb.git(root, "rev-parse", "HEAD")
+    text = kb("import", running.p.data, "notes").out
+    assert pages(root) == ({}, []) and "deleted here" in text and "revert" in text
+    [command] = [line.strip() for line in text.splitlines() if line.strip().startswith("git -C ")]
+    out = subprocess.run(["sh", "-c", command], cwd=kb.folder, env=kb.env, capture_output=True, text=True, check=True).stdout
+    commit = out.split()[0]
+    assert gone.startswith(commit) and set(re.findall(r"^.+\.md$", out, re.M)) == set(made)
+    kb.git(root, "revert", "--no-edit", commit)
+    text = kb("import", running.p.data, "notes").out
+    assert "deleted here" not in text and "revert" not in text and n["one"] in pages(root)[0]
+
+
+@live
 @pytest.mark.parametrize("at", ["before the hooks", "journal written", "branch moved", "page half written", "page written", "staging in place"])
 def test_a_kill_in_the_middle_of_an_import(running, two, at):
     """It adds, changes and moves pages when it dies. A repeat ends in the same files as an import that nobody disturbed."""
