@@ -142,7 +142,7 @@ pub fn write(a: &Args) -> Res<i32> {
         let change = Change { path: base.in_repo(&page), old: version.map(String::from), new: Some(body.clone()), saved: false };
         Ok(plan(&base, &page, "write", vec![change], [index, log.clone()]))
     })?;
-    done(landed, repaired, a)
+    done(landed, repaired, "is committed", (Tone::Quiet, ""), a)
 }
 
 fn plan(base: &Base, page: &str, verb: &str, changes: Vec<Change>, edits: [Option<Edit>; 2]) -> Plan {
@@ -150,9 +150,9 @@ fn plan(base: &Base, page: &str, verb: &str, changes: Vec<Change>, edits: [Optio
     Plan { message: format!("docs: {verb} {page}"), name, changes, edits: edits.into_iter().flatten().collect() }
 }
 
-fn done(mut landed: Landed, repaired: Option<String>, a: &Args) -> Res<i32> {
+fn done(mut landed: Landed, repaired: Option<String>, what: &str, more: (Tone, &str), a: &Args) -> Res<i32> {
     landed.repaired = repaired.or(landed.repaired);
-    out::landed(&landed, "", a.json);
+    out::landed(&landed, what, more, a.json);
     Ok(0)
 }
 
@@ -269,7 +269,13 @@ pub fn undo(a: &Args) -> Res<i32> {
         let change = Change { path: path.clone(), old, new: blobs[1].as_ref().map(|b| b.1.clone()), saved: false };
         Ok(plan(&base, &page, &format!("take back {short} in"), vec![change], [edit, log.clone()]))
     })?;
-    done(landed, repaired, a)
+    let what = match (&blobs[0], &blobs[1]) {
+        (_, None) => "is removed".into(),
+        (None, _) => "is back".into(),
+        _ => format!("is as it was before {short}"),
+    };
+    let again = format!("A second undo takes this back:\nkb undo {}", out::shell(&format!("{}/{page}", base.name)));
+    done(landed, repaired, &what, (Tone::Quiet, &again), a)
 }
 
 /// The base for notes, or how to get one.
@@ -311,7 +317,7 @@ pub fn keep(text: &str) -> Res<Landed> {
 }
 
 pub fn note(a: &Args) -> Res<i32> {
-    out::landed(&keep(&a.words.join(" "))?, "", a.json);
+    out::landed(&keep(&a.words.join(" "))?, "is committed", (Tone::Quiet, ""), a.json);
     Ok(0)
 }
 
@@ -460,7 +466,7 @@ pub fn edit(a: &Args) -> Res<i32> {
     if a.json && !why.is_empty() {
         out::say(Tone::Note, &why);
     }
-    out::landed(&landed, &why, a.json);
+    out::landed(&landed, "is committed", (Tone::Note, &why), a.json);
     Ok(0)
 }
 

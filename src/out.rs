@@ -149,15 +149,16 @@ fn short(commit: &str) -> &str {
     commit.get(..12).unwrap_or(commit)
 }
 
-pub fn landed(l: &Landed, why: &str, as_json: bool) {
+/// What became of a page, and more about it: a line of prose, and under it a command to copy.
+pub fn landed(l: &Landed, what: &str, (tone, more): (Tone, &str), as_json: bool) {
     if as_json {
         return json(l);
     }
     let mut s = screen();
-    s.title(&[glow(&l.page), plain(if l.commit.is_some() { "is committed" } else { "has no new commit" })]);
-    let (first, command) = why.split_once('\n').unwrap_or((why, ""));
-    if !why.is_empty() {
-        s.prose(Tone::Note, first);
+    s.title(&[glow(&l.page), plain(if l.commit.is_some() { what } else { "has no new commit" })]);
+    let (first, command) = more.split_once('\n').unwrap_or((more, ""));
+    if !more.is_empty() {
+        s.prose(tone, first);
     }
     command.lines().for_each(|l| s.whole(l));
     s.prose(Tone::Quiet, &place(l));

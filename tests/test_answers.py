@@ -1,4 +1,7 @@
 """What kb says when a person has to go on from there: the commands in its messages are run as they stand. ADR-002 and ADR-003."""
+import json
+import os
+import re
 import subprocess
 
 import pytest
@@ -38,3 +41,41 @@ def test_the_command_goes_to_standard_error_beside_json_and_stays_whole_on_a_ter
     assert command.startswith("git -C ") and command.endswith(" -- a.md")
     rows = ["".join(c[0] for c in cells(line)[0]).rstrip() for line in screen(kb, "edit", "w/a", cols=60)]
     assert command in rows
+
+
+def commands(text):
+    """The lines of an answer that a person would copy."""
+    return [line.strip() for line in text.splitlines() if re.match(r" *(git|kb) ", line)]
+
+
+def run(kb, command, at=None, **env):
+    """In a shell that finds kb under its name, as a person's would."""
+    tools = kb.folder / "tools"
+    if not tools.exists():
+        tools.mkdir()
+        (tools / "kb").symlink_to(KB)
+    env = {**kb.env, "PATH": f"{tools}:{kb.env['PATH']}", **env}
+    r = subprocess.run(["sh", "-c", command], cwd=at or kb.folder, env={k: v for k, v in env.items() if v is not None}, capture_output=True, text=True)
+    assert r.returncode == 0, (command, r.stderr)
+    return r.stdout
+
+
+@pytest.mark.live
+def test_undo_says_what_became_of_the_page_and_how_to_take_that_back(kb, w):
+    page, head = "b/Ana's page.md", lambda: kb.git(w, "log", "-1", "--format=%h", "--abbrev=12").strip()
+    kb("add", root := kb.base("b", {"Ana's page.md": "one\n"}, rules=""))
+    first = kb.git(root, "rev-parse", "HEAD")[:12]
+    out = kb("undo", page).out
+    assert out.startswith(f"{page}  is removed\n") and not (root / "Ana's page.md").exists()
+    [again] = commands(out)
+    gone = kb.git(root, "rev-parse", "HEAD")[:12]
+    out = run(kb, again)
+    assert out.startswith(f"{page}  is back\n") and (root / "Ana's page.md").read_text() == "one\n" and commands(out) == [again]
+    version = kb.json("show", page)["version"]
+    subprocess.run([KB, "write", page, "--read", version], input=b"two\n", env=kb.env, check=True, capture_output=True)
+    second = kb.git(root, "rev-parse", "HEAD")[:12]
+    out = kb("undo", page).out
+    assert out.startswith(f"{page}  is as it was before {second}\n") and (root / "Ana's page.md").read_text() == "one\n"
+    run(kb, again)
+    assert (root / "Ana's page.md").read_text() == "two\n" and first != gone
+    assert set(kb.json("undo", page)) == {"page", "commit", "branch", "folder", "repaired"}
