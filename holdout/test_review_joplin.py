@@ -1,0 +1,96 @@
+"""The faults that a second review found in the import from Joplin and the way back. The answers are in ADR-002, "Nothing is lost in silence".
+
+Joplin's own client makes the notes. SQL makes only the rows that the client refuses to make, and each such place says so.
+"""
+import re
+from pathlib import Path
+
+import pytest
+
+from harbor import DEAD, Got, Harbor, Notes, copy, fields, rows, sql
+from joplin_ref import CLIENT, Profile
+from refs import edit, put
+
+BOOK = "Zebra & Play!"
+NAMES = "zebra|жажда"  # One of them is in each title and each notebook, so an error that holds a title holds one of them.
+
+
+@pytest.fixture(scope="module")
+def shelf(tmp_path_factory):
+    """A small profile at three moments. still: as it was. later: two notes went to the trash. deep: a note lies too deep for the path of a file."""
+    if not CLIENT.exists():
+        pytest.skip(f"not run: the reference {CLIENT} is not here")
+    h = Harbor(Path(tmp_path_factory.mktemp("shelf")).resolve() / "live")
+    notes = {"plain": {}, "folded": {}, "no title": {}, "people": {"author": "Ann"}, "web": {"source_url": "https://example.invalid/a", "markup_language": 2},
+             "task": {"is_todo": 1, "todo_due": 1_700_000_000_789}, "task in quotes": {"is_todo": 1}, "task yes": {"is_todo": 1}, "book": {}, "went": {}, "went with words": {}}
+    with h.server():
+        for key, more in notes.items():
+            h.note(key, BOOK, f"Zebra {key}", f"text of {key}\n", **more)
+        h.note("russian", BOOK, "Жажда", "text\n")
+        h.note("lost", BOOK, "Zebra lost"), h.change("lost", parent_id=DEAD)
+        h.note("conflict", BOOK, "Zebra conflict"), h.change("conflict", is_conflict=1)
+        h.note("lost in the bin", BOOK, "Zebra bin"), h.change("lost in the bin", parent_id=DEAD), h.trash("lost in the bin")
+        h.attach("knot.png", b"x")
+        h.book("Zebra shelf")
+        h.still = h.copy(h.dir.parent / "still")
+        h.trash("went"), h.trash("went with words"), h.book("Zebra cupboard")
+        h.later = h.copy(h.dir.parent / "later")
+        h.note("deep", "/".join(f"Zebra {n} " + "z" * 92 for n in range(12)), "Zebra deep")
+        h.deep = h.copy(h.dir.parent / "deep")
+        yield h
+
+
+def paths(notes, shelf):
+    return {k: p.path for k, i in shelf.ids.items() if (p := notes.pages().get(i))}
+
+
+def form(notes, path, old, new):
+    """The same front matter as another program writes it."""
+    at = notes.at / path
+    text, n = re.subn(old, lambda m: m.expand(new), at.read_text(), count=1, flags=re.M)
+    assert n == 1, (path, old)
+    at.write_text(text)
+
+
+@pytest.mark.live
+def test_front_matter_in_another_form_of_yaml_is_kept_or_named(box, shelf):
+    """Other editors write YAML in other ways. What Joplin gets is read from its rows. A value arrives, or the export names the page and the key."""
+    notes = Notes(box)
+    notes.take(shelf.still)
+    at = paths(notes, shelf)
+    form(notes, at["folded"], r'^title: "(.*)"$', r"title: >-\n  \1")
+    form(notes, at["no title"], r"^title: .*\n", "")
+    form(notes, at["people"], r'^author: "Ann"$', r"author:\n  - Ann\n  - Bob")
+    form(notes, at["web"], r'^source: "(.*)"$', r"source:\n  - \1")
+    form(notes, at["web"], r"^markup: 2$", "markup: '2'")
+    form(notes, at["task"], r"^todo: true$", "todo: True")
+    form(notes, at["task"], r"^due: (.*)$", r'due: "\1"')
+    form(notes, at["task in quotes"], r"^todo: true$", 'todo: "TRUE"')
+    form(notes, at["task yes"], r"^todo: true$", "todo: yes")
+    form(notes, at["book"], r'^notebook: \["(.*)"\]$', r"notebook:\n  - \1")
+    put(notes.at / "winds/own.md", "---\ntitle: Own\nauthor:\n  - Ann\n---\nof our own\n")
+    box.commit(notes.at)
+    shown = {p["path"]: p["title"] for p in box.json("pages", "notes")}
+    said = box.json("export", "notes", box.root / "out")
+    p = Profile(box.root / "tmp/p")
+    p.run("batch", next(f for f in (box.root / "out").glob("*.txt") if "mkbook" not in f.read_text()))
+    folders = rows(p, "folders")
+    got = {n["body"].strip(): fields(n, folders) for n in rows(p).values()}
+    note = lambda key: got[f"text of {key}"]
+    named = lambda path, key: any(r["page"] == f"notes/{path}" and re.search(rf"\b{key}\b", r["message"]) for r in said["reports"])
+    fine = {
+        "a folded title": note("folded")["title"] == shown[at["folded"]] == "Zebra folded",
+        "a title that is gone": note("no title")["title"] == shown[at["no title"]] != "",
+        "a list of authors": {"Ann", "Bob"} <= set(re.findall(r"\w+", note("people")["author"])) or named(at["people"], "author"),
+        "a list of one source": note("web")["source"] == "https://example.invalid/a" or named(at["web"], "source"),
+        "a markup in quotes": note("web")["markup"] == 2,
+        "todo: True": note("task")["todo"],
+        "a time in quotes": note("task")["due"] == 1_700_000_000_789,
+        'todo: "TRUE"': note("task in quotes")["todo"],
+        "todo: yes": note("task yes")["todo"] or named(at["task yes"], "todo"),
+        "a list of notebooks": note("book")["notebook"][1:] == [BOOK] or named(at["book"], "notebook"),
+        "an author of our own page": got["of our own"]["author"] == "Ann" or named("winds/own.md", "author"),
+        "no word about a page as kb writes it": not [r for r in said["reports"] if r["page"] == f"notes/{at['plain']}"],
+    }
+    wrong = [k for k, v in fine.items() if not v]
+    assert not wrong, "\n".join(wrong)
