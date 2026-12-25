@@ -85,7 +85,7 @@ fn log_edit(base: &Base, line: Option<&str>) -> Res<Option<Edit>> {
 fn index_edit(base: &Base, head: &str, page: &str, line: Option<String>) -> Res<Option<Edit>> {
     let Some(index) = &base.rules.index else { return Ok(None) };
     let (path, repo) = (base.in_repo(index), ours(base)?);
-    let texts = git::blobs(&repo.top, &[format!("{head}:{path}"), format!(":{path}")], None)?;
+    let texts = git::blobs(&repo.top, &[format!("{head}:{path}"), format!(":0:{path}")], None)?;
     let (Some((_, text)), Some((_, staged)), Ok(disk)) = (&texts[0], &texts[1], fs::read(base.root.join(index))) else {
         return Err(refused(format!("the index {index} was never committed, or it is deleted and that is not committed")));
     };

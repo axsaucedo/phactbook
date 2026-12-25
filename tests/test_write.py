@@ -708,6 +708,18 @@ def test_a_killed_write_keeps_the_mode_too(w):
 
 
 @live
+def test_a_name_that_git_could_read_as_a_stage(w):
+    line = "- [One](1:x.md)"
+    w.run("write", "w/1:x.md", "--new", "--index", line, "--log", "- one", body="one\n")
+    w.run("write", "w/1:x.md", "--read", w.version("1:x.md"), "--log", "- two", body="two\n")
+    assert w.head("1:x.md") == "two\n" and line in w.head("index.md")
+    w.run("edit", "w/1:x.md", "--log", "- three", env={"VISUAL": "sh -c 'echo three >> \"$1\"' x"})
+    w.run("undo", "w/1:x.md")
+    assert w.head("1:x.md") == "two\n" and "+three" in w.run("diff", "w/1:x.md", w.git("rev-parse", "HEAD~1").strip())["diff"]
+    w.sound()
+
+
+@live
 def test_a_page_behind_a_linked_folder_is_no_page(kb):
     w = make(kb, files={**FILES, "d/p.md": "# In\n", "e/q.md": "# Inside\n", "f/q.md": "# Inside\n"})
     out = kb.folder / "out"

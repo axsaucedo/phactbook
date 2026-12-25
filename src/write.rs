@@ -281,7 +281,7 @@ impl Store {
         }
 
         let from = if head.is_empty() { "HEAD" } else { head };
-        let names: Vec<String> = paths.iter().flat_map(|p| [format!("{from}:{p}"), format!(":{p}")]).collect();
+        let names: Vec<String> = paths.iter().flat_map(|p| [format!("{from}:{p}"), format!(":0:{p}")]).collect();
         let stored = git::blobs(&self.repo.top, &names, Some(&ours))?;
         let disk = changes.iter().map(|c| read(&self.disk(&c.path))).collect::<Res<Vec<_>>>()?;
         self.free(&changes, &stored, &disk)?;
@@ -418,7 +418,7 @@ impl Store {
 
     /// Makes our changes in a staging area, in ours before it is put in place or in the real one. What others have staged stays.
     fn stage(&self, j: &Journal, index: Option<&Path>) -> Res<()> {
-        let names: Vec<String> = j.entries.iter().flat_map(|e| [format!(":{}", e.path), format!("{}:{}", j.commit, e.path)]).collect();
+        let names: Vec<String> = j.entries.iter().flat_map(|e| [format!(":0:{}", e.path), format!("{}:{}", j.commit, e.path)]).collect();
         let mut rows = String::new();
         for (e, both) in j.entries.iter().zip(git::blobs(&self.repo.top, &names, index)?.chunks_exact(2)) {
             let staged = both[0].as_ref().map_or("", |b| &b.0);
