@@ -231,3 +231,32 @@ def test_a_write_keeps_the_mode_of_the_file(box):
     kept()
     sea.write("currents", "# Currents\n", log="- Currents.")
     kept()
+
+
+@pytest.mark.rule
+def test_a_folder_that_became_a_link_out_of_the_base(box, sit):
+    """git still lists the page below it. What lies there now is somebody else's."""
+    sea = Sea(box)
+    away = box.root / "away"
+    put(away / "trade.md", "# Private letters\n\nNobody's business.\n")
+    (sea.at / "winds/trade.md").unlink(), (sea.at / "winds").rmdir()
+    (sea.at / "winds").symlink_to(away)
+    box.git(sea.at, "ls-files", "--error-unmatch", "winds/trade.md")
+    assert "winds/trade.md" not in box.pages("sea"), "it is no page"
+    assert box.find("Private") == [] and "sea/winds/trade.md" not in box.find("trade")
+    ed = program(box.root / "ed", f'echo opened > "{box.root}/opened"\n' + BY_HAND)
+    version = box.git(away, "hash-object", away / "trade.md").strip()
+    for call in (["show", "sea/winds/trade"], ["edit", "sea/winds/trade", "--log", "- x"], ["write", "sea/winds/trade", "--read", version, "--log", "- x"],
+                 ["write", "sea/winds/trade", "--new", "--log", "- x"], ["undo", "sea/winds/trade"]):
+        r = box.run(*call, env={"EDITOR": str(ed)}, data=b"# Mine now\n")
+        assert r.returncode in (2, 3) and not r.stdout and r.stderr.strip(), (call, r)
+    for call in (["diff", "sea/winds/trade"], ["history", "sea/winds/trade"], ["check", "sea"], ["pages"]):
+        assert b"rivate" not in (r := box.run(*call)).stdout + r.stderr, call
+    assert not (box.root / "opened").exists() and (away / "trade.md").read_text() == "# Private letters\n\nNobody's business.\n"
+    assert sea.head() == sea.start
+    t = sit()
+    t.go("sea", "Tides")
+    assert "rivate" not in t.raw.decode(errors="replace")
+    # A base that is itself reached through a link is as good as before.
+    (box.root / "short").symlink_to(sea.at)
+    assert "tides.md" in box.pages(".", cwd=box.root / "short") and box.json("show", "tides", cwd=box.root / "short")["page"] == "sea/tides.md"
