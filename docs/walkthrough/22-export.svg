@@ -1,16 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1028 236" width="1028" height="236"><rect width="100%" height="100%" rx="8" fill="#10081c"/><g transform="translate(10 10)" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="14" xml:space="preserve"><rect x="0.0" y="0" width="1008.0" height="18" fill="#370d4d"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1028 218" width="1028" height="218"><rect width="100%" height="100%" rx="8" fill="#10081c"/><g transform="translate(10 10)" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="14" xml:space="preserve"><rect x="0.0" y="0" width="1008.0" height="18" fill="#370d4d"/>
 <text x="0.0" y="13.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#b82cff">export</text>
-<text x="67.2" y="13.5" textLength="184.8" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">8 notes in 4 notebooks</text>
-<text x="0.0" y="31.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#b82cff">1</text>
-<text x="25.2" y="31.5" textLength="403.2" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">versions from Joplin beside a page, and left out</text>
-<text x="0.0" y="49.5" textLength="1008.0" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">The files are in tmp/final2/kb-trial/tmp/demo/back. All notes come as</text>
-<text x="0.0" y="67.5" textLength="495.6" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">new ones, under one new notebook: From kb 2026-12-25 070310</text>
-<text x="0.0" y="85.5" textLength="268.8" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">Take one of these three ways in:</text>
-<text x="0.0" y="103.5" textLength="134.4" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">The desktop app:</text>
-<text x="151.2" y="103.5" textLength="302.4" lengthAdjust="spacingAndGlyphs" fill="#b82cff">File &gt; Import &gt; RAW, and this folder</text>
-<text x="0.0" y="121.5" textLength="142.8" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">An empty profile:</text>
-<text x="0.0" y="139.5" textLength="957.6" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">joplin batch "tmp/final2/kb-trial/tmp/demo/back/into-empty.txt"</text>
-<text x="0.0" y="157.5" textLength="319.2" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">A profile in use, all in one notebook:</text>
-<text x="0.0" y="175.5" textLength="949.2" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">joplin batch "tmp/final2/kb-trial/tmp/demo/back/into-used.txt"</text>
-<text x="0.0" y="193.5" textLength="882.0" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">Then compare: 'status' of Joplin must count 8 notes there. Tags, attachments and places are not in pages.</text>
-<text x="0.0" y="211.5" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#8a78ac">Nothing needs you.</text></g></svg>
+<text x="67.2" y="13.5" textLength="184.8" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">7 notes in 4 notebooks</text>
+<text x="0.0" y="31.5" textLength="1008.0" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">The files are in tmp/demo/back. All notes come as new ones, under one</text>
+<text x="0.0" y="49.5" textLength="327.6" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">new notebook: From kb 2026-12-25 122927</text>
+<text x="0.0" y="67.5" textLength="268.8" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">Take one of these three ways in:</text>
+<text x="0.0" y="85.5" textLength="134.4" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">The desktop app:</text>
+<text x="151.2" y="85.5" textLength="302.4" lengthAdjust="spacingAndGlyphs" fill="#b82cff">File &gt; Import &gt; RAW, and this folder</text>
+<text x="0.0" y="103.5" textLength="142.8" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">An empty profile:</text>
+<text x="0.0" y="121.5" textLength="789.6" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">joplin batch "tmp/demo/back/into-empty.txt"</text>
+<text x="0.0" y="139.5" textLength="319.2" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">A profile in use, all in one notebook:</text>
+<text x="0.0" y="157.5" textLength="781.2" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">joplin batch "tmp/demo/back/into-used.txt"</text>
+<text x="0.0" y="175.5" textLength="882.0" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">Then compare: 'status' of Joplin must count 7 notes there. Tags, attachments and places are not in pages.</text>
+<text x="0.0" y="193.5" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#8a78ac">Nothing needs you.</text></g></svg>
