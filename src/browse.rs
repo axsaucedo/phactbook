@@ -6,7 +6,7 @@ use crate::{
     check, find,
     look::{Ink, Skin, Tone, Under, plain, visible, wrap},
     out,
-    pages::{Page, To, text},
+    pages::{Page, To, one_line, text},
     render::{Bit, Drawn, Row, bit, render},
     write::Landed,
     wrong,
@@ -240,7 +240,9 @@ fn shelves() -> Res<Vec<Shelf>> {
     let places = world.all().into_iter().chain(world.here.clone().filter(|h| h.entry.is_none()));
     let one = &|p: base::Place| {
         let base = world.load(&p).map(|b| {
-            let pages = b.read_all();
+            let mut pages = b.read_all();
+            // Each title here stands in a list or in a line.
+            pages.iter_mut().for_each(|p| p.title = one_line(&p.title));
             (b, pages)
         });
         Shelf { name: p.name, place: p.root.to_string_lossy().into(), base }

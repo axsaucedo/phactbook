@@ -1,5 +1,6 @@
 """The browser, walked through in a pseudo-terminal as a person would. What it promises stands in ADR-003."""
 import ctypes
+import json
 import os
 import random
 import re
@@ -518,6 +519,15 @@ Escape \x1b[31mred\x1b[0m &lt; and `ticks`.
     assert len(set(ends)) == 1  # the second column stands at its right edge
     assert "▎ quoted" in page and " code  stays    as it is" in page
     assert "Escape ␛[31mred␛[0m < and ticks." in page and b"\x1b[31mred" not in t.raw
+
+
+@pytest.mark.rule
+def test_a_title_stands_on_one_line_in_the_list(kb, open_):
+    title = f"a{chr(0x85)}b{chr(0x2028)}c {chr(0x2029)} d\te{chr(0xA0)}f"
+    kb("add", kb.base("b", {"a.md": f"---\ntitle: {json.dumps(title)}\n---\nmoon\n"}, rules=""))
+    t = open_(kb)
+    t.press("l")
+    assert t.chosen(1) == "a b c d e f", t.text()
 
 
 @pytest.mark.rule
