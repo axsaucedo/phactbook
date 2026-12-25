@@ -187,3 +187,21 @@ def test_undo_says_what_it_did(box):
     sea.git("rm", "-q", "tides.md"), sea.git("commit", "-qm", "by hand, without a word")
     assert re.search(r"\bis back\b", undo("sea/tides.md")) and (sea.at / "tides.md").read_text() == FILES["tides.md"]
     sea.intact()
+
+
+@pytest.mark.rule
+def test_from_nothing_to_the_first_note(box):
+    """A home that holds a git identity and nothing else. The message of the first try is all that the person knows."""
+    home, bin = box.root / "new home", box.root / "bin"
+    put(home / ".gitconfig", "[user]\n name = Holdout\n email = holdout@example.invalid\n")
+    bin.mkdir()
+    (bin / "kb").symlink_to(KB)
+    env = {**{k: v for k, v in box.env.items() if k != "KB_CONFIG"}, "HOME": str(home), "PATH": f"{bin}:{box.env['PATH']}"}
+    first = subprocess.run(["kb", "note", "buy", "milk"], cwd=home, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=SLOW)
+    assert first.returncode == 3 and not first.stdout, first
+    way = commands(first.stderr.decode(), "mkdir", "git", "kb add")
+    assert "PATH" not in way, f"a word to fill in is no command that works as it stands: {way}"
+    sh(way, home, env)
+    sh("kb note buy milk", home, env)
+    found = subprocess.run(["kb", "find", "milk", "--json"], cwd="/", env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=SLOW)
+    assert [p["path"] for p in json.loads(found.stdout)] == ["buy-milk.md"]
