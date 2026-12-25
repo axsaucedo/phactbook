@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 460" width="1000" height="460" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="13">
+<defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" fill="#a870ff"/></marker></defs>
+<rect width="1000" height="460" rx="8" fill="#10081c"/>
+<rect x="20" y="40" width="190" height="90" rx="8" fill="#160c26" stroke="#54407c"/><text x="34" y="64" fill="#ded4f0" font-weight="bold">You</text><text x="34" y="86" fill="#8a78ac">the browser, your</text><text x="34" y="105" fill="#8a78ac">editor, commands</text>
+<rect x="20" y="180" width="190" height="90" rx="8" fill="#160c26" stroke="#54407c"/><text x="34" y="204" fill="#ded4f0" font-weight="bold">An agent</text><text x="34" y="226" fill="#8a78ac">the same commands,</text><text x="34" y="245" fill="#8a78ac">with --json</text>
+<rect x="20" y="330" width="190" height="90" rx="8" fill="#160c26" stroke="#54407c"/><text x="34" y="354" fill="#ded4f0" font-weight="bold">Joplin profile</text><text x="34" y="376" fill="#8a78ac">database.sqlite,</text><text x="34" y="395" fill="#8a78ac">only ever read</text>
+<rect x="330" y="40" width="300" height="380" rx="8" fill="#160c26" stroke="#b82cff"/><text x="344" y="64" fill="#b82cff" font-weight="bold">kb, one program, no daemon</text>
+<rect x="350" y="80" width="260" height="68" rx="8" fill="#160c26" stroke="#54407c"/><text x="364" y="104" fill="#ded4f0" font-weight="bold">Browser</text><text x="364" y="126" fill="#8a78ac">three columns, search, links</text>
+<rect x="350" y="162" width="260" height="68" rx="8" fill="#160c26" stroke="#54407c"/><text x="364" y="186" fill="#ded4f0" font-weight="bold">Reading</text><text x="364" y="208" fill="#8a78ac">pages, links, search, checks</text>
+<rect x="350" y="244" width="260" height="68" rx="8" fill="#160c26" stroke="#54407c"/><text x="364" y="268" fill="#ded4f0" font-weight="bold">Writing</text><text x="364" y="290" fill="#8a78ac">one commit, or nothing at all</text>
+<rect x="350" y="326" width="260" height="68" rx="8" fill="#160c26" stroke="#54407c"/><text x="364" y="350" fill="#ded4f0" font-weight="bold">Import and export</text><text x="364" y="372" fill="#8a78ac">compares, and says every loss</text>
+<rect x="740" y="40" width="240" height="150" rx="8" fill="#160c26" stroke="#54407c"/><text x="754" y="64" fill="#ded4f0" font-weight="bold">Bases, folders in git</text><text x="754" y="86" fill="#8a78ac">Markdown pages</text><text x="754" y="105" fill="#8a78ac">index and log</text><text x="754" y="124" fill="#8a78ac">kb.toml, the rules</text><text x="754" y="143" fill="#8a78ac">git history, for undo</text>
+<rect x="740" y="220" width="240" height="72" rx="8" fill="#160c26" stroke="#54407c"/><text x="754" y="244" fill="#ded4f0" font-weight="bold">Config</text><text x="754" y="266" fill="#8a78ac">which bases, last place</text>
+<rect x="740" y="330" width="240" height="90" rx="8" fill="#160c26" stroke="#54407c"/><text x="754" y="354" fill="#ded4f0" font-weight="bold">Export folder</text><text x="754" y="376" fill="#8a78ac">raw files that Joplin</text><text x="754" y="395" fill="#8a78ac">takes in itself</text>
+<path d="M210 85H326" fill="none" stroke="#a870ff" marker-end="url(#a)"/><text x="268" y="76" fill="#a870ff" text-anchor="middle" font-size="12">keys, text</text>
+<path d="M210 225H326" fill="none" stroke="#a870ff" marker-end="url(#a)"/><text x="268" y="216" fill="#a870ff" text-anchor="middle" font-size="12">text, JSON</text>
+<path d="M210 375H326" fill="none" stroke="#a870ff" marker-end="url(#a)"/><text x="268" y="366" fill="#a870ff" text-anchor="middle" font-size="12">rows</text>
+<path d="M634 110H736" stroke="#a870ff" fill="none" marker-end="url(#a)" marker-start="url(#a)"/><text x="685" y="101" fill="#a870ff" text-anchor="middle" font-size="12">through git</text>
+<path d="M634 256H736" stroke="#a870ff" fill="none" marker-end="url(#a)" marker-start="url(#a)"/>
+<path d="M630 375H736" fill="none" stroke="#a870ff" marker-end="url(#a)"/><text x="685" y="366" fill="#a870ff" text-anchor="middle" font-size="12">files</text>
+</svg>

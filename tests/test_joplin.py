@@ -914,3 +914,6 @@ def test_what_they_print(running, two, tmp_path):
     assert "\x1b" not in text and f'joplin batch "{kb.folder}/out/into-empty.txt"' in text and "File > Import > RAW" in text
     lines = [cells(line)[0] for line in screen(kb, "export", "notes", "out2", env={"PH_PANE": "1"})]
     assert {c[3] for c in lines[0]} == {DEEP}
+    # A command that somebody copies stands on a line of its own and whole, however narrow the window.
+    said = ["".join(c[0] for c in line).strip() for line in lines]
+    assert all(f'joplin batch "{kb.folder}/out2/{name}.txt"' in said for name in ("into-empty", "into-used")), said
