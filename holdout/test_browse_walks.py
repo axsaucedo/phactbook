@@ -211,7 +211,7 @@ def test_editing_in_neovim(box, sit):
     t.press(*[CTRL_D] * 3)
     here, start = t.view(), shore.head()
     line, name = t.edits(":q\r")
-    assert name == "tides.md" and f"Tide {(line - 3) // STEP + 1:03}" in here, "at a line in view"
+    assert name == "tides.md" and f"Tide {(line - 2) // STEP + 1:03}" in here, "at a line in view, where a blank line goes with the tide below it"
     assert t.view() == here and shore.head() == start, "nothing changed, so nothing is asked and nothing committed"
     t.edits(f":%s/{here[2]} comes in/{here[2]} is late/ | wq\r")
     t.asks_for_the_log()
