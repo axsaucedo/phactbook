@@ -237,3 +237,11 @@ def test_no_error_of_an_import_holds_a_title(box, shelf):
         except AssertionError:
             loud.append(kind)
     assert not loud, (loud, said)
+
+
+@pytest.mark.live
+def test_each_live_note_that_is_left_out_is_named_by_its_id(box, shelf):
+    """A note whose notebook is gone still shows in Joplin, and the text of a conflict may stand nowhere else. A count does not say which ones."""
+    got = Notes(box).take(shelf.still)
+    assert (got.each()["no_notebook"], got.each()["conflict"], got.each()["trash"]) == (1, 1, 1)
+    assert {k: len(got.about(shelf.ids[k])) for k in ("lost", "conflict", "lost in the bin")} == {"lost": 1, "conflict": 1, "lost in the bin": 0}
