@@ -705,3 +705,27 @@ def test_a_killed_write_keeps_the_mode_too(w):
     w.kill("write", "w/a.md", "--read", w.version("a.md"), "--log", "- x", at="branch moved")
     w.run("write", "w/b.md", "--read", w.version("b.md"), "--log", "- y")
     assert modes(w, "a.md") == {"a.md": ("100755", "100755", "0o755")} and w.git("status", "--porcelain") == ""
+
+
+@live
+def test_a_page_behind_a_linked_folder_is_no_page(kb):
+    w = make(kb, files={**FILES, "d/p.md": "# In\n", "e/q.md": "# Inside\n", "f/q.md": "# Inside\n"})
+    out = kb.folder / "out"
+    put(out / "p.md", "# Outside moonstone\n\n[x](gone.md)\n")
+    put(out / "log.md", "- start\n")
+    for name, to in (("d", out), ("f", "e")):
+        (w.root / name / ("p.md" if name == "d" else "q.md")).unlink()
+        (w.root / name).rmdir()
+        (w.root / name).symlink_to(to)
+    pages = [p["path"] for p in kb.json("pages", "w")]
+    assert "d/p.md" not in pages and "f/q.md" in pages  # the second link stays in the base
+    assert kb("find", "moonstone", code=1).out == "" and [f for f in kb.json("check", "w", code=None) if f["file"].startswith("d/")] == []
+    before, was = w.head(ref="HEAD", page="d/p.md"), (out / "p.md").read_text()
+    version = kb.git(out.parent, "hash-object", out / "p.md").strip()
+    for call in (["show"], ["edit", "--log", "- x"], ["history"], ["diff"], ["undo"], ["write", "--read", version, "--log", "- x"], ["open"]):
+        r = kb(call[0], "w/d/p", *call[1:], code=None, env={"VISUAL": "sh -c 'echo EDITED >> \"$1\"' x"})
+        assert r.returncode in (2, 3) and r.out == "", (call, r.returncode, r.out)
+        assert w.run("write", "w/d/new.md", "--new", "--index", "- [N](d/new.md)", "--log", "- n", code=3)
+    assert (out / "p.md").read_text() == was and sorted(os.listdir(out)) == ["log.md", "p.md"] and w.head("d/p.md") == before
+    put(w.root / "kb.toml", 'log = "d/log.md"\n')
+    assert "d/log.md" in kb("check", "w", code=2).err

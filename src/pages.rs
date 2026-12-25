@@ -20,6 +20,12 @@ fn may_be_page(path: &str) -> bool {
     path.ends_with(".md") && !path.split('/').any(|part| part.starts_with('.'))
 }
 
+/// Whether a path really lies below a folder, and not behind a link that leads out of it. Its last parts need not be there.
+pub fn inside(root: &Path, path: &str) -> bool {
+    let near = root.join(path).ancestors().skip(1).find_map(|a| a.canonicalize().ok());
+    near.zip(root.canonicalize().ok()).is_some_and(|(near, root)| near.starts_with(root))
+}
+
 /// Pages as git lists them, or as they lie on disk where git has no say. The repository is None in that case.
 pub fn list(root: &Path) -> Res<(Vec<String>, Option<Repo>)> {
     let mut repo = git::repo(root)?;
@@ -40,6 +46,9 @@ pub fn list(root: &Path) -> Res<(Vec<String>, Option<Repo>)> {
     }
     // git lists deleted files and symbolic links too, and neither is a page.
     found.retain(|p| may_be_page(p) && fs::symlink_metadata(root.join(p)).is_ok_and(|m| m.is_file()));
+    // A folder may have become a link since git took in its files.
+    let mut folders = HashMap::new();
+    found.retain(|p| *folders.entry(p.rsplit_once('/').map(|f| f.0.to_string())).or_insert_with(|| inside(root, p)));
     Ok((found.into_iter().collect(), repo))
 }
 

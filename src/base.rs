@@ -218,6 +218,9 @@ impl Base {
         {
             return fail(format!("the log {log} is not a file of this base"));
         }
+        if let Some(log) = r.log.as_ref().filter(|l| !pages::inside(&self.root, l)) {
+            return fail(format!("the log {log} lies outside this base"));
+        }
         if r.complete.is_some() && r.index.is_none() {
             return fail("complete needs an index".into());
         }
@@ -337,6 +340,9 @@ impl World {
             let base = self.load(&place)?;
             for path in [format!("{path}.md"), path].into_iter().filter(|p| p.ends_with(".md")) {
                 if base.ever(&path)? {
+                    if !pages::inside(&base.root, &path) {
+                        return Err(refused(format!("{}/{path} lies outside the base, behind a linked folder", base.name)));
+                    }
                     return Ok((base, path));
                 }
             }
