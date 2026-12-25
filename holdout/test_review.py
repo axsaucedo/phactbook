@@ -260,3 +260,19 @@ def test_a_folder_that_became_a_link_out_of_the_base(box, sit):
     # A base that is itself reached through a link is as good as before.
     (box.root / "short").symlink_to(sea.at)
     assert "tides.md" in box.pages(".", cwd=box.root / "short") and box.json("show", "tides", cwd=box.root / "short")["page"] == "sea/tides.md"
+
+
+@pytest.mark.spec
+def test_a_ticked_item_is_no_link(box, sit):
+    """GitHub Flavored Markdown 0.29, 5.3: [x] at the start of an item is a checkbox, also where the page explains x further down."""
+    at = box.base("sea", {"a.md": "# Anemone\n", "b.md": "# Barnacle\n", "wrong.md": "# Wrong page\n",
+                          "list.md": "# List\n\n- [x] first [the one](a.md)\n- [ ] second [the other](b.md)\n\n[x]: wrong.md\n"})
+    box.add(at)
+    t = sit("open", "sea/list")
+    for title in ("Anemone", "Barnacle"):
+        t.press("n", ENTER)
+        assert title in t.text() and "Wrong page" not in t.last_row(), f"the link that is chosen is the one that Enter follows:\n{t.text()}"
+        t.press("\x0f")
+    shown = box.json("show", "sea/list")["links"]
+    assert [(link["target"], link["line"]) for link in shown] == [("a.md", 3), ("b.md", 4)]
+    assert box.json("show", "sea/wrong")["backlinks"] == []
