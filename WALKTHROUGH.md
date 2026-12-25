@@ -317,3 +317,47 @@ uv run --locked python docs/walkthrough/joplin.py back
 
 - **Right:** Joplin has eight notes with their notebooks, and "Work & Play!" has its exact name back.
 - **Broken:** fewer than eight notes, or all of them in one notebook.
+
+## Try it on your own things
+
+Open a new shell for this, without `tmp/demo/env`, in the folder of the clone. `kb` now uses your own settings in `~/.config/kb`.
+
+**First, only look.** The wiki of the software factories is a good start, since `kb` was tried on it many times and never wrote there:
+
+```sh
+target/release/kb add ~/Programming/agentic/software-factories/.github/adrs/001-software-factories/research --name wiki
+target/release/kb add ~/Programming/agentic/software-factories/.github/adrs/001-software-factories/research --name wiki --accept
+target/release/kb check wiki
+target/release/kb
+```
+
+The first command only prints a proposal. The second writes one file, `~/.config/kb/config.toml`, and nothing in the wiki. There `kb` refuses to commit, because the folder has no `kb.toml`. In the browser `e` still opens your editor on the real file, so what you save there is changed. To undo it: `target/release/kb remove wiki`, or delete `~/.config/kb`.
+
+**Then your real notes.** `kb` has never seen them, nor any profile made by the desktop app. It was built and tried on made-up profiles only. Close Joplin first if you want to be careful, although the import may run beside it.
+
+```sh
+git init ~/kb-notes
+target/release/kb add ~/kb-notes --accept --own --notes
+target/release/kb import PATH-OF-YOUR-PROFILE kb-notes
+target/release/kb check kb-notes
+```
+
+The path is the folder that holds `database.sqlite`. The import reads it and writes only to `~/kb-notes`. Compare the number of notes it prints with Joplin's own. To undo it: `target/release/kb remove kb-notes`, then delete `~/kb-notes`. Do not use `git revert` for that: the next import takes it as you having deleted the notes, and leaves them out.
+
+## What is not there
+
+- **Sync, a phone and a remote backup.** Your notes are as safe as this Mac and its backups.
+- **Attachments, tags, revisions and the order of notes** stay in Joplin. The import counts what it leaves.
+- **The browser cannot make a page, rename one or delete one.** `kb write --new` makes a page. For the rest use git.
+- **A wide table in a narrow window** has straight columns but breaks words in the middle.
+- **Text that another program saves while your editor is open** on the same page is committed with yours, if your editor keeps it.
+- **Linux and editors other than Neovim** were never tried.
+- **Only you can judge** the glow under the shader of ph, the movement of the chosen row, and `v`, which opens `ph view`. The pictures here show the exact colours and not the light.
+
+## If something looks wrong
+
+```sh
+make test
+```
+
+It runs the 737 checks of the builders in `tests/` in about 9 minutes, and says how many of them compare with a real program. `make holdout` runs 229 more in `holdout/`, written by somebody who did not build the program. Read [README.md](README.md) first, then `DECISIONS.md` for why something is the way it is, and [REPORT.md](REPORT.md) for what is known to be unproven.
