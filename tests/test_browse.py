@@ -302,13 +302,13 @@ def test_a_thought_without_a_place_for_it(kb, open_):
     assert "kb add PATH" in t.text()
     t.press("a", "e")
     t.press("a")
-    assert "kb add --notes PATH" in t.status
+    assert "kb add --notes" in t.status
     t.press("x")
     assert "x" not in t.status.split("read")[0]
     kb("add", kb.base("sea", SEA, rules=""))
     t = open_(kb, cols=80)
     t.press("a")
-    assert "kb add --notes PATH" in t.status
+    assert "kb add --notes" in t.status
 
 
 @pytest.mark.live

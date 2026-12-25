@@ -834,7 +834,8 @@ impl App {
             KeyCode::Char('e') => self.edit(),
             KeyCode::Char('a') => match World::new().and_then(|w| change::notes(&w)) {
                 Ok(_) => self.asks = Some((Ask::Thought, String::new())),
-                Err(f) => self.note = Some((Tone::Note, f.message)),
+                // The last row has no room for the commands below the reason.
+                Err(f) => self.note = Some((Tone::Note, f.message.lines().next().unwrap_or_default().trim_end_matches(':').into())),
             },
             KeyCode::Char('v') => self.view(),
             KeyCode::Char('r') => {

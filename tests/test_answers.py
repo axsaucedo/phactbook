@@ -79,3 +79,20 @@ def test_undo_says_what_became_of_the_page_and_how_to_take_that_back(kb, w):
     run(kb, again)
     assert (root / "Ana's page.md").read_text() == "two\n" and first != gone
     assert set(kb.json("undo", page)) == {"page", "commit", "branch", "folder", "repaired"}
+
+
+@pytest.mark.live
+@pytest.mark.parametrize("there", [False, True])
+def test_from_an_empty_home_to_the_first_note(kb, there):
+    home = kb.folder / "my home"
+    home.mkdir()
+    if there:
+        put(home / "notes/mine.txt", "something else\n")
+    bare = {"HOME": str(home), "KB_CONFIG": None}
+    r = subprocess.run([KB, "note", "Buy milk"], cwd=home, env={k: v for k, v in {**kb.env, **bare}.items() if v is not None}, capture_output=True, text=True)
+    assert r.returncode == 3 and r.stdout == "" and commands(r.stderr)
+    for command in commands(r.stderr):
+        run(kb, command, at=home, **bare)
+    said = json.loads(run(kb, "kb note Buy milk --json", at=home, **bare))
+    assert said["commit"] and "Buy milk" in (home / said["folder"] / said["page"].split("/")[1]).read_text()
+    assert sorted(os.listdir(home / "notes")) == ["mine.txt"] if there else True

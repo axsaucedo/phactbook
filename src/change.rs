@@ -1,7 +1,7 @@
 //! The commands that write: a page, a note, an edit, and the way back. All of them land through write.rs.
 use crate::{
     Args, Fail, Res,
-    base::{Base, Place, World},
+    base::{Base, Place, World, expand},
     git,
     git::Repo,
     joplin,
@@ -281,7 +281,10 @@ pub fn undo(a: &Args) -> Res<i32> {
 /// The base for notes, or how to get one.
 pub fn notes(world: &World) -> Res<Place> {
     let place = world.all().iter().find(|p| p.entry.is_some_and(|i| world.config.bases[i].notes));
-    place.cloned().ok_or_else(|| refused("no base takes notes yet. 'kb add --notes PATH' makes one do so"))
+    let free = |name: &String| !world.all().iter().any(|p| p.name == *name) && !expand(&format!("~/{name}")).exists();
+    let name = std::iter::once("notes".into()).chain((2..).map(|n| format!("notes-{n}"))).find(free).unwrap_or_default();
+    let commands = format!("git init ~/{name}\nkb add --notes --accept --own ~/{name}");
+    place.cloned().ok_or_else(|| refused(format!("no base takes notes yet, and kb add --notes makes one:\n{commands}")))
 }
 
 /// Keeps one thought as one page.
