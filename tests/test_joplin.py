@@ -216,7 +216,7 @@ def test_a_first_import_holds_what_joplins_own_export_holds(running, tmp_path):
         kb.git(tmp_path, "-c", f"core.autocrlf={autocrlf}", "clone", "-q", root, tmp_path / autocrlf)
         assert tree(tmp_path / autocrlf) == tree(root)
     again = take(kb, at_rest)
-    assert again["commit"] is None and again["counts"]["same"] == len(ids) and again["counts"]["new"] == 0 and again["reports"] == []
+    assert again["commit"] is None and again["counts"]["same"] == len(ids) and again["counts"]["new"] == 0 and len(again["reports"]) == 2 == sum("note" in r for r in again["reports"])
 
     # The next import does not write .gitattributes, and still keeps each byte where git is told to change line ends.
     kb.git(root, "config", "core.autocrlf", "true")
@@ -321,7 +321,7 @@ def test_edits_on_both_sides_and_a_second_import(running, two):
     assert body(root / P("open here")) == "open\n" and kb.git(root, "status", "--porcelain").split() == ["M", f"{w}/open-here.md"]
     s = said["sum"]
     assert (s["new"], s["changed"], s["ours"], s["both"], s["deleted"], s["uncommitted"], said["counts"]["gone"]) == (2, 8, 1, 2, 1, 1, 4)
-    reported = {r["page"].removeprefix("notes/"): r["message"] for r in said["reports"]}
+    reported = {r["page"].removeprefix("notes/"): r["message"] for r in said["reports"] if "note" not in r}
     assert set(reported) == {P(t) for t in ("both edit", "J deletes", "J deletes for good", "J marks conflict", "we edit, J deletes", "open here")} | set(late)
     assert beside[0] in reported[P("both edit")]
 
@@ -803,6 +803,28 @@ def test_our_own_page_lies_in_the_notebook_of_the_imported_pages_beside_it(kb, t
     at = {n["title"]: notebook(raw, n["parent_id"])[1:] for n in raw["note"].values()}
     del at["T"]
     assert at == {"In home": ["Home"], "Old": ["Home"], "Deep": ["home", "sub"], "Top": [], "In twin": ["twin"], "In moved": ["moved"], "In archive": ["Archive"]}
+
+
+@live
+def test_each_live_note_that_is_left_out_is_named(running, two):
+    kb, root, work, home, n, add = two
+    add("a", "b", "loses its notebook", "conflict", *(f"lost {i}" for i in range(5)))
+    before = {r["note"] for r in take(kb, running.p)["reports"] if "note" in r}  # what other checks left in this profile
+    page_of = pages(root)[0]
+    for t in ["loses its notebook", *(f"lost {i}" for i in range(5))]:
+        running.change(n[t], parent_id="0123456789abcdef0123456789abcdef")
+    running.change(n["conflict"], is_conflict=1)
+    fresh = running.note(f"{SECRET} new", "text", "0123456789abcdef0123456789abcdef")
+    settle(running.p)
+    said = take(kb, running.p)
+    named = {r["note"]: r for r in said["reports"] if "note" in r}
+    assert set(named) - before == {fresh, *(n[t] for t in n if t not in "ab")} and len(named) == said["counts"]["no_notebook"] + said["counts"]["conflict"]
+    assert all(i in r["message"] and SECRET not in json.dumps(r) for i, r in named.items())
+    assert "notebook" in named[fresh]["message"] and named[fresh]["page"] is None and "conflict" in named[n["conflict"]]["message"]
+    gone = [r["message"] for r in said["reports"] if "note" not in r and r["page"] == "notes/" + page_of[n["loses its notebook"]]]
+    assert len(gone) == 1 and "notebook does not exist" in gone[0] and "Nothing needs you" not in kb("import", running.p.data, "notes").out
+    text = kb("import", running.p.data, "notes").out
+    assert re.search(r"[67]\d* notes|\d\d notes", text) and SECRET not in text
 
 
 @rule

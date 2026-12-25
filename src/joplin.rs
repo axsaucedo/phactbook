@@ -362,8 +362,11 @@ impl Item {
 
 #[derive(Serialize)]
 pub struct Report {
-    /// None when it is about the whole and not about one page.
+    /// None when it is not about one page.
     pub page: Option<String>,
+    /// The id of a note that was left out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
     pub message: String,
 }
 
@@ -472,7 +475,7 @@ fn compare(base: &Base, head: &str, p: &Profile, with_exported: bool) -> Res<Don
         let is_id = |id: &str| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit());
         if sheet.get("joplin_id").map_or_else(|| sheet.own() && sheet.extra.iter().any(|l| l.contains("joplin_id")), |id| !is_id(id)) {
             let message = "has a joplin_id that kb cannot read, so its note counts as one without a page. Write it as one line, joplin_id: ID";
-            done.reports.push(Report { page: id(page), message: message.into() });
+            done.reports.push(Report { page: id(page), note: None, message: message.into() });
             continue;
         }
         let seen = sheet.get("joplin_seen").unwrap_or_default().to_string();
@@ -480,7 +483,7 @@ fn compare(base: &Base, head: &str, p: &Profile, with_exported: bool) -> Res<Don
             if let Some((first, ..)) = mine.get(&note) {
                 let message =
                     format!("carries the joplin_id of {first} too, so the import leaves this page alone. Delete one of them, or its joplin_id");
-                done.reports.push(Report { page: id(page), message });
+                done.reports.push(Report { page: id(page), note: None, message });
             } else {
                 mine.insert(note, (page.clone(), version, sheet));
             }
@@ -507,6 +510,14 @@ fn compare(base: &Base, head: &str, p: &Profile, with_exported: bool) -> Res<Don
         let notebook = match place(note, &p.books) {
             Err(what) => {
                 *done.counts.entry(what).or_default() += 1;
+                // The trash was meant, and an encrypted note is one of Joplin's own cases. These two are live, and nobody may know of them.
+                let why = match what {
+                    "no_notebook" => "its notebook does not exist. Move it into another one in Joplin, then import again",
+                    "conflict" => "Joplin marked it as a conflict. Look at it there, since its text may stand nowhere else",
+                    _ => continue,
+                };
+                let page = mine.get(id_of).and_then(|(page, ..)| id(page));
+                done.reports.push(Report { page, note: Some(id_of.into()), message: format!("the note {id_of} is left out: {why}") });
                 continue;
             }
             Ok(names) => names,
@@ -535,12 +546,12 @@ fn compare(base: &Base, head: &str, p: &Profile, with_exported: bool) -> Res<Don
                 let path = names.beside(&page, &now, id_of)?;
                 put(&path, None, Some(version.write(&[])), true);
                 let message = "was deleted here and has changed in Joplin since. This is Joplin's version. Delete it if you do not want it";
-                done.reports.push(Report { page: id(&path), message: message.into() });
+                done.reports.push(Report { page: id(&path), note: None, message: message.into() });
                 "both"
             }
             (Some((page, ..)), _) if dirty.contains(&base.in_repo(page)[..]) => {
                 let message = "has changes that are not committed, so the import left it alone. Commit them, and import again";
-                done.reports.push(Report { page: id(page), message: message.into() });
+                done.reports.push(Report { page: id(page), note: None, message: message.into() });
                 "uncommitted"
             }
             (Some((page, version_here, sheet)), _) => {
@@ -573,7 +584,7 @@ fn compare(base: &Base, head: &str, p: &Profile, with_exported: bool) -> Res<Don
                         "changed here and in Joplin. Yours stays, and Joplin's version is {}/{path}. Take from it what you want, then delete it",
                         base.name
                     );
-                    done.reports.push(Report { page: id(page), message });
+                    done.reports.push(Report { page: id(page), note: None, message });
                     "both"
                 }
             }
@@ -586,9 +597,10 @@ fn compare(base: &Base, head: &str, p: &Profile, with_exported: bool) -> Res<Don
     left.sort();
     done.counts.insert("gone", left.len());
     done.reports.extend(left.into_iter().map(|(page, same)| {
-        let why = "its note is no longer in Joplin, or is in the trash, a conflict or encrypted there. The page stays.";
+        let why =
+            "its note is no longer in Joplin, or its notebook does not exist, or it is in the trash, a conflict or encrypted there. The page stays.";
         let what = if same { "Delete it if you do not want it" } else { "It was changed here, and what was changed may stand nowhere else" };
-        Report { page: id(page), message: format!("{why} {what}") }
+        Report { page: id(page), note: None, message: format!("{why} {what}") }
     }));
     // Without this git may change line ends, by the settings of whoever clones.
     let path = base.root.join(".gitattributes");
@@ -678,8 +690,8 @@ pub fn import(a: &Args) -> Res<i32> {
         let equals = |raw: &[u8]| profile.notes[*i].equals(notebook, raw);
         if !blob.is_some_and(|b| equals(&b.1)) || !fs::read(base.root.join(path)).is_ok_and(|raw| equals(&raw)) {
             wrong_pages += 1;
-            done.reports
-                .push(Report { page: Some(format!("{}/{path}", base.name)), message: "differs from its note in Joplin. Do not rely on it".into() });
+            let message = "differs from its note in Joplin. Do not rely on it".into();
+            done.reports.push(Report { page: Some(format!("{}/{path}", base.name)), note: None, message });
         }
     }
     let counts = &mut done.counts;

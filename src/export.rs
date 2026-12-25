@@ -143,7 +143,7 @@ pub fn export(a: &Args) -> Res<i32> {
     let clock = time(now);
     let root = format!("From kb {} {}", &clock[..10], clock[11..19].replace(':', ""));
     let (mut reports, mut counts) = (vec![], BTreeMap::from([("notes", 0), ("notebooks", 0), ("unchanged", 0), ("versions", 0)]));
-    let mut report = |page: &str, message: String| reports.push(Report { page: Some(format!("{}/{page}", base.name)), message });
+    let mut report = |page: &str, message: String| reports.push(Report { page: Some(format!("{}/{page}", base.name)), note: None, message });
 
     let mut chosen = vec![];
     // The notebooks of the imported pages in a folder, or None when they do not agree on one.
@@ -224,14 +224,14 @@ pub fn export(a: &Args) -> Res<i32> {
     }
     if wikis > 0 {
         let message = format!("{wikis} pages have wikilinks. Joplin has no such links, so they stay as text");
-        reports.push(Report { page: None, message });
+        reports.push(Report { page: None, note: None, message });
     }
     if others > 0 {
         let mut keys: Vec<String> = keys.into_iter().collect();
         keys.sort();
         let message =
             format!("{others} pages have lines in their front matter that Joplin has no place for, and these are left out: {}", keys.join(", "));
-        reports.push(Report { page: None, message });
+        reports.push(Report { page: None, note: None, message });
     }
     for path in &books {
         let id_of = |path: &[String]| if path.is_empty() { String::new() } else { id(&format!("notebook {path:?}")) };

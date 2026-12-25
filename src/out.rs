@@ -189,17 +189,20 @@ type Counts = BTreeMap<&'static str, usize>;
 
 fn reports(s: &mut Screen, all: &[Report], none: &str) {
     s.prose(Tone::Quiet, &if all.is_empty() { none.to_string() } else { format!("For you to look at: {}", all.len()) });
-    let mut causes: Vec<(&str, Vec<&str>)> = vec![];
+    let mut causes: Vec<(&str, &str, Vec<&str>)> = vec![];
     for r in all {
-        let (about, cause) = (r.page.as_deref().unwrap_or("all"), &r.message[..]);
-        match causes.iter_mut().find(|(c, _)| *c == cause) {
-            Some((_, more)) => more.push(about),
-            None => causes.push((cause, vec![about])),
+        // A note goes by its id, which stands in front of its cause.
+        let id = r.note.as_deref();
+        let (about, cause) =
+            (id.or(r.page.as_deref()).unwrap_or("all"), id.and_then(|i| r.message.split_once(i)).map_or(&r.message[..], |m| m.1.trim()));
+        match causes.iter_mut().find(|(c, ..)| *c == cause) {
+            Some((.., more)) => more.push(about),
+            None => causes.push((cause, if id.is_some() { "note" } else { "page" }, vec![about])),
         }
     }
     let row = |about: &str, message: &str| vec![cell(Tone::Note, "▲"), glow(about).path(), plain(message)];
-    let rows = causes.iter().flat_map(|(cause, about)| match &about[..] {
-        [a, b, c, _, ..] => vec![row(&many(about.len(), "page"), &format!("{cause}. The first: {a}, {b}, {c}. --json has them all"))],
+    let rows = causes.iter().flat_map(|(cause, what, about)| match &about[..] {
+        [a, b, c, _, ..] => vec![row(&many(about.len(), what), &format!("{cause}. The first: {a}, {b}, {c}. --json has them all"))],
         few => few.iter().map(|a| row(a, cause)).collect(),
     });
     s.table(&rows.collect::<Vec<_>>(), 2, true);
