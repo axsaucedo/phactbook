@@ -60,6 +60,13 @@ pub fn version(dir: &Path, raw: &[u8]) -> Res<String> {
     good(run(dir, &["hash-object", "--stdin"], raw)?, &["hash-object"])
 }
 
+/// The same for many files on disk, named from the top, in one call.
+pub fn versions(dir: &Path, paths: &[String]) -> Res<Vec<String>> {
+    let args = ["hash-object", "--no-filters", "--stdin-paths"];
+    let all: String = paths.iter().map(|p| format!("{p}\n")).collect();
+    Ok(good(run(dir, &args, all.as_bytes())?, &args)?.lines().map(String::from).collect())
+}
+
 /// The id and the content.
 pub type Blob = (String, Vec<u8>);
 

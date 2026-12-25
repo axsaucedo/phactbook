@@ -44,7 +44,7 @@ pub fn list(root: &Path) -> Res<(Vec<String>, Option<Repo>)> {
 }
 
 /// Every file below a folder. Links to folders are not followed, so a loop does no harm.
-fn walk(root: &Path, rel: &str, skip: &dyn Fn(&str) -> bool) -> Vec<String> {
+pub fn walk(root: &Path, rel: &str, skip: &dyn Fn(&str) -> bool) -> Vec<String> {
     let mut out = vec![];
     for e in fs::read_dir(root.join(rel)).into_iter().flatten().flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
@@ -84,6 +84,12 @@ pub struct Link {
     pub listed: bool,
 }
 
+impl Link {
+    pub fn to(target: &str) -> Link {
+        Link { target: target.into(), line: 0, wiki: false, image: false, listed: false }
+    }
+}
+
 /// A paragraph, a list item or a table row, which may state a claim, or a heading, which only may hold a grade.
 #[derive(Default)]
 pub struct Block {
@@ -119,6 +125,7 @@ pub struct Page {
     pub links: Vec<Link>,
     pub blocks: Vec<Block>,
     joplin_id: Option<String>,
+    pub front: String,
     /// A date of the front matter, for the order of a list and to be shown.
     pub updated: Option<String>,
 }
@@ -166,12 +173,13 @@ fn line_at(raw: &[u8], number: usize) -> String {
     String::from_utf8_lossy(line.strip_suffix(b"\r").unwrap_or(line)).into_owned()
 }
 
-fn one_line(text: &str) -> String {
+/// Unicode counts more than a line feed as white space, and some of it breaks a line on a terminal.
+pub fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// One value of the front matter. Not all of YAML, only what stands behind a key at the top level.
-fn field(front: &str, key: &str) -> Option<String> {
+pub fn field(front: &str, key: &str) -> Option<String> {
     let mut lines = front.lines();
     let value = lines.find_map(|l| l.strip_prefix(key)?.strip_prefix(':'))?.trim();
     let value = match value.chars().next()? {
@@ -292,12 +300,12 @@ impl Page {
         let name = path.rsplit('/').next().unwrap_or(path);
         let title = field(&front, "title").or(heading).unwrap_or_else(|| name.strip_suffix(".md").unwrap_or(name).to_string());
         let updated = field(&front, "updated").filter(|d| d.starts_with(|c: char| c.is_ascii_digit()));
-        Page { path: path.into(), title, raw, unread: None, links, blocks: b.all, joplin_id: field(&front, "joplin_id"), updated }
+        Page { path: path.into(), title, raw, unread: None, links, blocks: b.all, joplin_id: field(&front, "joplin_id"), updated, front }
     }
 
     pub fn row(&self, base: &Base) -> Row {
         let page = format!("{}/{}", base.name, self.path);
-        Row { page, base: base.name.clone(), path: self.path.clone(), title: self.title.clone(), archived: self.path.starts_with("archive/") }
+        Row { page, base: base.name.clone(), path: self.path.clone(), title: one_line(&self.title), archived: self.path.starts_with("archive/") }
     }
 }
 
@@ -514,5 +522,6 @@ pub fn show(base: &Base, path: &str) -> Res<Shown> {
         }
     }
     backlinks.dedup();
-    Ok(Shown { text: text(&page.raw), version, links: page.links.iter().map(link).collect(), backlinks, row: page.row(base) })
+    let row = Row { title: page.title.clone(), ..page.row(base) };
+    Ok(Shown { text: text(&page.raw), version, links: page.links.iter().map(link).collect(), backlinks, row })
 }

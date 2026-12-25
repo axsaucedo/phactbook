@@ -6,14 +6,17 @@ use crate::{
     change::{Diff, Version},
     check::Finding,
     find::Found,
+    joplin::Report,
     look::{Cell, Screen, Tone, cell, glow, markdown, plain, quiet},
-    pages::{Row, Shown},
+    pages::{Row, Shown, one_line},
     write::Landed,
 };
 use regex::RegexBuilder;
 use serde::Serialize;
 use std::{
+    collections::BTreeMap,
     io::{Write, stderr, stdout},
+    path::Path,
     sync::Mutex,
 };
 
@@ -25,7 +28,7 @@ fn put(text: &str) {
 /// serde leaves some control characters as they are, and some terminals obey them. Outside of a string there are none.
 fn safe(json: String) -> String {
     let safe = |c: char| match c {
-        '\x7f'..='\u{9f}' | '\u{2028}' | '\u{2029}' | '\u{feff}' => format!("\\u{:04x}", c as u32),
+        '\x7f'..='\u{9f}' | '\u{2028}' | '\u{2029}' | '\u{feff}' | '\u{fffe}' | '\u{ffff}' => format!("\\u{:04x}", c as u32),
         c => c.to_string(),
     };
     json.chars().map(safe).collect()
@@ -150,6 +153,91 @@ pub fn landed(l: &Landed, why: &str, as_json: bool) {
         s.prose(Tone::Note, why);
     }
     s.prose(Tone::Quiet, &place(l));
+    put(&s.out);
+}
+
+/// What became of each note, in the order in which it is printed. These add up to all notes.
+const NOTES: [(&str, &str); 12] = [
+    ("new", "new, and pages here now"),
+    ("changed", "changed in Joplin, and taken over"),
+    ("same", "the same here and in Joplin"),
+    ("ours", "changed here only, and left as they are"),
+    ("both", "changed on both sides. Yours stays, and Joplin's version has a page of its own"),
+    ("uncommitted", "left alone, since the page has changes that are not committed"),
+    ("deleted", "deleted here, and they stay deleted"),
+    ("trash", "left out: in the trash of Joplin"),
+    ("conflict", "left out: marked as a conflict by Joplin"),
+    ("encrypted", "left out: encrypted, so there is no text to read"),
+    ("no_notebook", "left out: their notebook does not exist"),
+    ("from_kb", "left out: kb exported them. --with-exported takes them"),
+];
+type Counts = BTreeMap<&'static str, usize>;
+
+fn reports(s: &mut Screen, all: &[Report], none: &str) {
+    s.prose(Tone::Quiet, &if all.is_empty() { none.to_string() } else { format!("For you to look at: {}", all.len()) });
+    let row = |r: &Report| vec![cell(Tone::Note, "▲"), glow(r.page.as_deref().unwrap_or("all")).path(), plain(&r.message)];
+    s.table(&all.iter().map(row).collect::<Vec<_>>(), 2, true);
+}
+
+pub fn import(l: &Landed, counts: &mut Counts, all: &[Report], as_json: bool) {
+    for (key, _) in NOTES.iter().chain(&[("coordinates", "")]) {
+        counts.entry(key).or_default();
+    }
+    if as_json {
+        return json(&serde_json::json!({ "commit": l.commit, "counts": counts, "reports": all }));
+    }
+    let (n, mut s) = (|key: &str| counts[key], screen());
+    s.title(&[glow("import"), plain(format!("{} in the Joplin profile", many(n("notes"), "note")))]);
+    let row = |n: usize, what: &str| vec![glow(format!("{n:>6}")), plain(what)];
+    let mut rows: Vec<_> = NOTES.iter().filter(|(key, _)| n(key) > 0).map(|(key, what)| row(n(key), what)).collect();
+    rows.push(row(n("notes"), "in all"));
+    s.table(&rows, 0, true);
+    if n("compared") > 0 {
+        s.prose(Tone::Plain, &format!("Compared with Joplin after writing: {}, and each says what its note says.", many(n("compared"), "page")));
+    }
+    let left = [("attachments", "attachment"), ("tags", "tag on notes"), ("coordinates", "place of a note")];
+    let left: Vec<String> = left.iter().filter(|(key, _)| n(key) > 0).map(|(key, what)| format!("{} x {what}", n(key))).collect();
+    if !left.is_empty() {
+        s.prose(Tone::Plain, &format!("Not taken over, since pages have no place for them: {}.", left.join(", ")));
+    }
+    reports(&mut s, all, "Nothing needs you.");
+    s.prose(Tone::Quiet, &place(l));
+    put(&s.out);
+}
+
+pub fn export(folder: Option<&Path>, root: &str, counts: &Counts, all: &[Report], as_json: bool) {
+    if as_json {
+        return json(&serde_json::json!({ "folder": folder, "counts": counts, "reports": all }));
+    }
+    let (n, mut s) = (|key: &str| counts[key], screen());
+    s.title(&[glow("export"), plain(format!("{} in {}", many(n("notes"), "note"), many(n("notebooks"), "notebook")))]);
+    let rows = [("unchanged", "unchanged since the import, and left out"), ("versions", "versions from Joplin beside a page, and left out")];
+    let rows: Vec<_> = rows.iter().filter(|(key, _)| n(key) > 0).map(|(key, what)| vec![glow(n(key)), plain(what)]).collect();
+    s.table(&rows, 0, true);
+    if let Some(folder) = folder {
+        s.prose(Tone::Plain, &format!("The files are in {}. All notes come as new ones, under one new notebook: {root}", folder.display()));
+        s.prose(Tone::Plain, "Take one of these three ways in:");
+        let batch = |name: &str| glow(format!("joplin batch \"{}/{name}\"", folder.display())).path();
+        s.table(
+            &[
+                vec![plain("the desktop app"), glow("File > Import > RAW, and this folder")],
+                vec![plain("an empty profile"), batch("into-empty.txt")],
+                vec![plain("a profile in use, all in one notebook"), batch("into-used.txt")],
+            ],
+            2,
+            false,
+        );
+        s.prose(
+            Tone::Plain,
+            &format!(
+                "Then compare: 'status' of Joplin must count {} there. Tags, attachments and places are not in pages.",
+                many(n("notes"), "note")
+            ),
+        );
+    } else {
+        s.prose(Tone::Plain, "There is nothing to export, so no folder was made.");
+    }
+    reports(&mut s, all, "Nothing needs you.");
     put(&s.out);
 }
 
@@ -285,7 +373,7 @@ pub fn show(p: &Shown, as_json: bool) {
         return json(p);
     }
     let mut s = screen();
-    s.title(&[glow(&p.row.page), plain(&p.row.title)]);
+    s.title(&[glow(&p.row.page), plain(one_line(&p.row.title))]);
     s.line(&[quiet(format!("version {}", p.version))]);
     s.text(&p.text, markdown());
     if !p.links.is_empty() {

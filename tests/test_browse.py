@@ -1,5 +1,6 @@
 """The browser, walked through in a pseudo-terminal as a person would. What it promises stands in ADR-003."""
 import ctypes
+import json
 import os
 import random
 import re
@@ -95,6 +96,15 @@ def nvim():
     return {"VISUAL": "nvim --clean"}
 
 
+def edit(t):
+    """Opens the page in Neovim and waits until Neovim has answered: what is typed before that may never reach it."""
+    n = t.raw.count(b"\x1b[?1049h")
+    t.send("e")
+    t.wait(lambda: t.raw.count(b"\x1b[?1049h") > n, "the screen of Neovim")
+    t.send(":echo 6*7\r")
+    t.wait(lambda: t.screen.display[-1].startswith("42"), "an answer of Neovim")
+
+
 def children(pid):
     """All processes below one."""
     rows = [tuple(map(int, line.split())) for line in subprocess.check_output(["ps", "-axo", "pid=,ppid="], text=True).splitlines()]
@@ -106,10 +116,11 @@ def children(pid):
 def test_a_real_neovim_changes_the_page(ours, open_):
     root = ours.folder / "sea"
     t = open_(ours, "open", "sea/long", **nvim())
-    t.press("\x04", "\x04")
+    t.press("\x04", "\x04", "j")
     first = t.page()[0]
-    t.send("e")
-    t.wait(lambda: t.screen.display[0].startswith(first))
+    assert first.startswith("Paragraph")  # a blank row would be found anywhere
+    edit(t)
+    assert first in t.text()
     t.send("Oby neovim")
     t.resize(130, 33)  # what happens to the window meanwhile is seen after
     t.send("\x1b:wq\r")
@@ -123,9 +134,7 @@ def test_a_real_neovim_changes_the_page(ours, open_):
     assert ours.git(root, "show", "HEAD:log.md").endswith("- Edited Long.\n")
     assert any(first in row for row in t.page())
     head = ours.git(root, "rev-parse", "HEAD")
-    n = t.raw.count(b"\x1b[?1049h")
-    t.send("e")
-    t.wait(lambda: t.raw.count(b"\x1b[?1049h") > n)
+    edit(t)
     t.send(":q\r")
     t.wait(lambda: "nothing was saved" in t.status)
     assert "log line" not in t.status and ours.git(root, "rev-parse", "HEAD") == head
@@ -139,8 +148,8 @@ def test_kb_write_changes_the_page_while_neovim_has_it(ours, open_):
     root = ours.folder / "sea"
     version = ours.json("show", "sea/moon")["version"]
     t = open_(ours, "open", "sea/moon", **nvim())
-    t.send("e")
-    t.wait(lambda: "# Moon" in t.screen.display[0])
+    edit(t)
+    assert "# Moon" in t.screen.display[0]
     t.send("Omine\x1b")
     t.wait(lambda: "mine" in t.screen.display[0])
     text = ours.folder / "text"
@@ -157,8 +166,8 @@ def test_kb_write_changes_the_page_while_neovim_has_it(ours, open_):
 @pytest.mark.live
 def test_neovim_is_killed(ours, open_):
     t = open_(ours, "open", "sea/moon", **nvim())
-    t.send("e")
-    t.wait(lambda: "# Moon" in t.screen.display[0])
+    edit(t)
+    assert "# Moon" in t.screen.display[0]
     t.send("Omine\x1b:w\r")
     t.wait(lambda: "written" in t.text())
     for pid in children(t.p.pid):
@@ -182,6 +191,17 @@ def editor(kb, name, script):
     file.write_text(f'#!/bin/sh\necho "$@" > "{kb.folder}/asked"\nfor page in "$@"; do :; done\n{script}\n')
     file.chmod(0o755)
     return str(file)
+
+
+@pytest.mark.rule
+def test_keys_typed_ahead_of_the_editor_are_no_commands(ours, open_):
+    t = open_(ours, "open", "sea/long", VISUAL=editor(ours, "vim", 'echo more >> "$page"'))
+    t.send("eOby q")  # one read takes them all, before the editor is there
+    t.wait(lambda: "log line" in t.status)
+    t.press(FOCUS)
+    assert "- Edited Long." in t.status and "Oby" not in t.status, t.status
+    t.press("\r")
+    assert "● sea/long.md is committed" in t.status and "Long" in t.title(-1) + t.page()[0]
 
 
 @pytest.mark.rule
@@ -239,6 +259,17 @@ def test_why_an_edit_is_not_committed(ours, open_):
     t.press("e")
     assert "not committed: the page had changes before" in t.status and "more" in t.text()
     assert ours.git(sea, "log", "--format=%s").count("\n") == 1
+
+
+@pytest.mark.rule
+def test_ctrl_c_in_the_editor_never_ends_the_browser(ours, open_):
+    t = open_(ours, "open", "sea/moon", EDITOR=editor(ours, "slow", "echo waiting; exec sleep 60"))
+    for n in range(1, 41):  # the editor may be gone before the browser looks at its own signal
+        t.send("e")
+        t.wait(lambda: t.raw.count(b"waiting") == n)
+        frames = t.frames()
+        t.send("\x03")
+        t.wait(lambda: t.frames() > frames and "not committed: the editor" in t.status, f"round {n}")
 
 
 @pytest.mark.rule
@@ -518,6 +549,15 @@ Escape \x1b[31mred\x1b[0m &lt; and `ticks`.
     assert len(set(ends)) == 1  # the second column stands at its right edge
     assert "▎ quoted" in page and " code  stays    as it is" in page
     assert "Escape ␛[31mred␛[0m < and ticks." in page and b"\x1b[31mred" not in t.raw
+
+
+@pytest.mark.rule
+def test_a_title_stands_on_one_line_in_the_list(kb, open_):
+    title = f"a{chr(0x85)}b{chr(0x2028)}c {chr(0x2029)} d\te{chr(0xA0)}f"
+    kb("add", kb.base("b", {"a.md": f"---\ntitle: {json.dumps(title)}\n---\nmoon\n"}, rules=""))
+    t = open_(kb)
+    t.press("l")
+    assert t.chosen(1) == "a b c d e f", t.text()
 
 
 @pytest.mark.rule

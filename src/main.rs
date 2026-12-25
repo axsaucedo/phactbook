@@ -4,8 +4,10 @@ mod base;
 mod browse;
 mod change;
 mod check;
+mod export;
 mod find;
 mod git;
+mod joplin;
 mod log;
 mod look;
 mod out;
@@ -56,7 +58,7 @@ pub const CODES: &str =
     "Exit codes: 0 done, 1 a finding that is an error or a search without a result, 2 a wrong call or an error, 3 refused and nothing changed.";
 
 /// What every command that writes gives.
-const WRITES: &str = "`page`, `commit` (or null), `branch`, `folder`, `repaired` (the page of a killed write, put right first, or null)";
+const WRITES: &str = "`page`, `commit` (or null), `branch`, `folder`, `repaired` (the page of a killed write, or null)";
 
 /// Every command with its help. The help and the skill are printed from here.
 #[rustfmt::skip]
@@ -65,7 +67,7 @@ pub const COMMANDS: &[Command] = &[
         help: "register a folder, or propose rules for one that has no kb.toml",
         options: &[
             ("--accept", "", "take the proposed rules and keep them in the config"),
-            ("--own", "", "with --accept: write them as kb.toml into the folder and commit it"),
+            ("--own", "", "with --accept: commit them as kb.toml in the folder"),
             ("--name", "NAME", "the name of the base, else that of its folder"),
             ("--notes", "", "make it the base that 'kb note' writes to"),
         ],
@@ -126,15 +128,28 @@ pub const COMMANDS: &[Command] = &[
     Command { name: "note", args: "TEXT...", words: (1, usize::MAX), run: change::note,
         help: "one thought, one page in the base for notes",
         options: &[],
-        json: WRITES },
+        json: "as `kb write`" },
     Command { name: "edit", args: "PAGE", words: (1, 1), run: change::edit,
         help: "open a page in $VISUAL or $EDITOR, and commit what was saved",
         options: &[
-            ("--log", "LINE", "the line for the log, without which a base with a log gets no commit"),
+            ("--log", "LINE", "the line for the log, needed where there is one"),
         ],
-        json: WRITES },
+        json: "as `kb write`" },
+    Command { name: "import", args: "PROFILE BASE", words: (2, 2), run: joplin::import,
+        help: "take notes from a Joplin profile, a folder with database.sqlite. Repeatable",
+        options: &[
+            ("--allow-remote", "", "also into a repository with a remote"),
+            ("--with-exported", "", "also notes that kb exported"),
+        ],
+        json: "`commit` (or null), `counts`, `reports` (`page` or null, `message`)" },
+    Command { name: "export", args: "BASE FOLDER", words: (2, 2), run: export::export,
+        help: "write a new folder that Joplin can import",
+        options: &[
+            ("--changed", "", "only pages new or changed since the import"),
+        ],
+        json: "`folder` (or null), `counts`, `reports`" },
     Command { name: "skill", args: "", words: (0, 0), run: skill,
-        help: "the skill that teaches an agent all this",
+        help: "the skill that teaches agents this",
         options: &[],
         json: "one text" },
     Command { name: "help", args: "[COMMAND]", words: (0, 1), run: help,

@@ -376,9 +376,8 @@ impl Store {
     /// Refuses unless each file is, in HEAD, in the staging area and on disk, what the writer read.
     fn free(&self, changes: &[Change], stored: &[Option<git::Blob>], disk: &[Option<Vec<u8>>]) -> Res<()> {
         let there: Vec<&Change> = changes.iter().zip(disk).filter(|(c, d)| !c.saved && d.is_some()).map(|(c, _)| c).collect();
-        let all: String = there.iter().map(|c| format!("{}\n", c.path)).collect();
-        let versions = self.git(&["hash-object", "--no-filters", "--stdin-paths"], Some(all.as_bytes()), None)?;
-        let versions: HashMap<&str, &str> = there.iter().map(|c| &c.path[..]).zip(versions.lines()).collect();
+        let versions = git::versions(&self.repo.top, &there.iter().map(|c| c.path.clone()).collect::<Vec<_>>())?;
+        let versions: HashMap<&str, &str> = there.iter().map(|c| &c.path[..]).zip(versions.iter().map(String::as_str)).collect();
         let mut args = vec!["--literal-pathspecs", "diff", "--name-only", "-z", "--no-ext-diff", "--"];
         // A command line has room for so many names only, and without any git looks at all files.
         args.extend(there.iter().map(|c| &c.path[..]).filter(|_| there.len() <= 100));
@@ -520,15 +519,16 @@ impl Store {
         };
         let j: Journal = serde_json::from_slice(&text).map_err(|e| wrong(format!("{}: {e}", path.display())))?;
         // A git that died with us may have left its lock on the branch. It is ours if it holds our commit.
+        let mut locks = vec![self.repo.dir.join("HEAD.lock")];
         if let Some(branch) = git::ask(&self.repo.top, &["symbolic-ref", "-q", "HEAD"])? {
             let lock = self.repo.common.join(format!("{branch}.lock"));
             if fs::read_to_string(&lock).is_ok_and(|id| id.trim() == j.commit) {
                 fs::remove_file(&lock).ok();
             }
+            locks.push(lock);
         }
-        let lock = self.repo.dir.join("HEAD.lock");
-        if lock.exists() {
-            // It is empty, so nobody can prove whose it is.
+        for lock in locks.iter().filter(|l| l.exists()) {
+            // git had made it and not filled it yet, so nobody can prove whose it is.
             out::say(Tone::Note, &format!("{} is there. If no git is running, a killed one left it, and you may delete it", lock.display()));
         }
         let landed = git::ask(&self.repo.top, &["merge-base", "--is-ancestor", &j.commit, "HEAD"])?.is_some();

@@ -6,7 +6,7 @@ use crate::{
     check, find,
     look::{Ink, Skin, Tone, Under, plain, visible, wrap},
     out,
-    pages::{Page, To, text},
+    pages::{Page, To, one_line, text},
     render::{Bit, Drawn, Row, bit, render},
     write::Landed,
     wrong,
@@ -44,6 +44,8 @@ use unicode_width::UnicodeWidthStr;
 const MOVE: f32 = 0.2;
 /// True while an editor has the terminal, where Ctrl-c is the editor's and does not end us.
 static LENT: AtomicBool = AtomicBool::new(false);
+/// Whether the last Ctrl-c came while the terminal was ours.
+static OURS: AtomicBool = AtomicBool::new(false);
 const KEYS: &[(&str, &str)] = &[
     ("h l  Tab", "to the column beside"),
     ("j k  ↓ ↑", "move in a column"),
@@ -240,7 +242,9 @@ fn shelves() -> Res<Vec<Shelf>> {
     let places = world.all().into_iter().chain(world.here.clone().filter(|h| h.entry.is_none()));
     let one = &|p: base::Place| {
         let base = world.load(&p).map(|b| {
-            let pages = b.read_all();
+            let mut pages = b.read_all();
+            // Each title here stands in a list or in a line.
+            pages.iter_mut().for_each(|p| p.title = one_line(&p.title));
             (b, pages)
         });
         Shelf { name: p.name, place: p.root.to_string_lossy().into(), base }
@@ -687,9 +691,9 @@ impl App {
     fn lend<T>(&mut self, run: impl FnOnce() -> Res<T>) -> Res<T> {
         give_back();
         let (modes, flags) = (tcgetattr(stdin()), fcntl_getfl(stdout()));
-        LENT.store(true, Ordering::Relaxed);
+        LENT.store(true, Ordering::SeqCst);
         let done = run();
-        LENT.store(false, Ordering::Relaxed);
+        LENT.store(false, Ordering::SeqCst);
         // An editor that was killed leaves the terminal as it had it, and what we find we would give back in the end.
         if let Ok(modes) = modes {
             let _ = tcsetattr(stdin(), OptionalActions::Flush, &modes);
@@ -697,6 +701,10 @@ impl App {
         // Neovim makes it non-blocking, and then a long frame would fail halfway.
         if let Ok(flags) = flags {
             let _ = fcntl_setfl(stdout(), flags);
+        }
+        // Keys that came in one read with the one that opened the editor were meant for it, and must not act here as commands.
+        while event::poll(Duration::ZERO).unwrap_or(false) {
+            let _ = event::read();
         }
         if done.is_err() {
             let _ = execute!(stdout(), event::DisableMouseCapture, event::PopKeyboardEnhancementFlags, cursor::SetCursorStyle::DefaultUserShape);
@@ -1336,10 +1344,13 @@ fn browse(page: Option<&str>) -> Res<i32> {
         hook(info);
     }));
     use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
+    // Noted as the signal arrives: the editor may be gone, and the terminal ours again, before the thread below sees it.
+    // SAFETY: the handler touches two atomics and nothing else.
+    unsafe { signal_hook::low_level::register(SIGINT, || OURS.store(!LENT.load(Ordering::SeqCst), Ordering::SeqCst)) }.map_err(fail)?;
     let mut signals = signal_hook::iterator::Signals::new([SIGTERM, SIGHUP, SIGINT]).map_err(fail)?;
     std::thread::spawn(move || {
         for signal in signals.forever() {
-            if signal == SIGINT && LENT.load(Ordering::Relaxed) {
+            if signal == SIGINT && !OURS.load(Ordering::SeqCst) {
                 continue;
             }
             // Held to the end, so that no half of a frame lands on the screen that was given back.
