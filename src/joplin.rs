@@ -9,7 +9,10 @@ use crate::{
     write::{Change, PRIVATE, Plan, land},
     wrong,
 };
-use rusqlite::{Connection, OpenFlags, types::Value};
+use rusqlite::{
+    Connection, OpenFlags,
+    types::{Value, ValueRef},
+};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{
@@ -220,6 +223,14 @@ impl Item {
     }
 }
 
+/// Text that is not valid UTF-8 stays bytes, so that the note and the column can be named.
+fn value(v: ValueRef) -> Value {
+    match v {
+        ValueRef::Text(t) => String::from_utf8(t.to_vec()).map_or_else(|e| Value::Blob(e.into_bytes()), Value::Text),
+        v => v.try_into().unwrap_or(Value::Blob(vec![])),
+    }
+}
+
 struct Profile {
     notes: Vec<Item>,
     books: HashMap<String, Item>,
@@ -241,7 +252,7 @@ fn sound(p: &Profile) -> Res<()> {
             _ => !TEXT.contains(&column),
         };
         if let Some((column, _)) = item.0.iter().find(|(c, v)| !good(c, v)) {
-            let kind = if TEXT.contains(column) { "text" } else { "a number" };
+            let kind = if TEXT.contains(column) { "stored as text in UTF-8" } else { "a number" };
             let row = format!("the {what} {} has a {column} that is not {kind}", item.text("id"));
             return Err(refused(format!("{row}, so kb cannot take it over whole, and nothing was imported")));
         }
@@ -266,7 +277,9 @@ fn profile(folder: &str) -> Res<Profile> {
         let rows = |table: &str, columns: &'static str| -> rusqlite::Result<Vec<Item>> {
             let columns: Vec<&str> = columns.split_whitespace().collect();
             let mut found = con.prepare(&format!("select {} from {table}", columns.join(", ")))?;
-            found.query_map([], |r| columns.iter().enumerate().map(|(i, c)| Ok((*c, r.get(i)?))).collect::<Result<_, _>>().map(Item))?.collect()
+            found
+                .query_map([], |r| columns.iter().enumerate().map(|(i, c)| Ok((*c, value(r.get_ref(i)?)))).collect::<Result<_, _>>().map(Item))?
+                .collect()
         };
         let mut notes = rows("notes", NOTE)?;
         // A fixed order gives the same names in every first import.
@@ -372,6 +385,8 @@ fn fold(name: &str) -> String {
 struct Names<'a> {
     root: &'a Path,
     taken: HashSet<String>,
+    /// How many bytes a path in the base may have, so that each place where it is written can hold it.
+    room: usize,
 }
 
 impl Names<'_> {
@@ -382,11 +397,15 @@ impl Names<'_> {
         }
         let paths = names.iter().map(|n| format!("{folder}/{n}.md").trim_start_matches('/').to_string());
         for path in paths {
+            if path.len() > self.room {
+                let why = format!("lies so deep in notebooks (parent_id) that its path would have more than {} bytes", self.room);
+                return Err(refused(format!("the note {id} {why}. Move it up in Joplin, then import again. Nothing was imported")));
+            }
             if fs::symlink_metadata(self.root.join(&path)).is_err() && self.taken.insert(fold(&path)) {
                 return Ok(path);
             }
         }
-        Err(refused(format!("no name is free for the note {id}")))
+        Err(refused(format!("the note {id} finds no free name")))
     }
 
     fn page(&mut self, sheet: &Sheet, id: &str) -> Res<String> {
@@ -438,7 +457,10 @@ fn compare(base: &Base, head: &str, p: &Profile, with_exported: bool) -> Res<Don
     for file in walk(&base.root, "", &|name| name == ".git") {
         taken.extend(Path::new(&file).ancestors().map(|a| fold(&a.to_string_lossy())));
     }
-    let mut names = Names { root: &base.root, taken };
+    // A path of macOS has at most 1,023 bytes. The name for writing has 8 more, and git writes the files once in our own folder.
+    let built = repo.dir.join("kb/out").join(&repo.prefix);
+    let room = 1023usize.saturating_sub(base.root.as_os_str().len().max(built.as_os_str().len()) + 10);
+    let mut names = Names { root: &base.root, taken, room };
 
     // Our pages by their note, and each version of a note that this base has or had.
     let (mut mine, mut known) = (HashMap::<String, (String, String, Sheet)>::new(), HashMap::<String, HashSet<String>>::new());
@@ -589,10 +611,12 @@ const LOG: &str = "kb-import.log";
 /// comes from git or a hook, or that holds a part of one of these names, goes to a file, and only its kind is said. Without a list
 /// each message with a path does.
 fn discreet(f: Fail, dir: &Path, names: Option<&[String]>) -> Fail {
+    // Only where a path has it, and not above the base, or a note with the title "merge" would hide what kb says about a merge.
+    let said = f.message.replace(&*dir.parent().unwrap_or(dir).to_string_lossy(), "");
     let holds = |part: &str| {
-        let ends = |c: Option<char>| c.is_none_or(|c| !c.is_alphanumeric());
-        let mut hits = f.message.match_indices(part);
-        hits.any(|(at, _)| ends(f.message[..at].chars().next_back()) && ends(f.message[at + part.len()..].chars().next()))
+        let starts = |s: &str| s.is_empty() || s.ends_with('/');
+        let ends = |c: Option<char>| c.is_none_or(|c| !c.is_alphanumeric() && c != '-');
+        said.match_indices(part).any(|(at, _)| starts(said[..at].trim_end_matches('.')) && ends(said[at + part.len()..].chars().next()))
     };
     let hook = f.message.starts_with("a hook said no");
     let parts = |n: &String| n.split('/').map(|p| p.trim_end_matches(".md")).any(|p| !p.is_empty() && p != ".gitattributes" && holds(p));

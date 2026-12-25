@@ -508,6 +508,35 @@ def test_what_an_import_refuses(running, two, tmp_path):
 
 
 @rule
+def test_text_that_is_no_utf8_and_a_path_that_is_too_long_name_the_note(running, two, tmp_path):
+    kb, root, work, home, n, add = two
+    add("one", "two")
+    p = running.copy(tmp_path / "rest")
+    # Written by SQL: no client that we know writes such text.
+    for table, column, row in (("notes", "body", n["two"]), ("notes", "title", n["two"]), ("folders", "title", work)):
+        was = next(r[column] for r in p.rows(table) if r["id"] == row)
+        sql(p, (f"update {table} set {column} = cast(x'5a656272618081' as text) where id = ?", (row,)))
+        err = kb("import", p.data, "notes", code=3).err
+        assert row in err and column in err and "UTF-8" in err and SECRET.lower() not in err.lower(), err
+        sql(p, (f"update {table} set {column} = ? where id = ?", (was, row)))
+    deep = work
+    for i in range(12):
+        deep = running.book(f"{SECRET} {i} " + "x" * 90, deep)
+    low = running.note("low", "text", deep)
+    running.note("Note", "text", work), running.note("merge", "text", work)  # titles that are words of our messages too
+    p = running.copy(tmp_path / "deep")
+    err = kb("import", p.data, "notes", code=3).err
+    assert low in err and "parent_id" in err and SECRET.lower() not in err.lower(), err
+    assert not list(root.rglob("*.md")) and kb.git(root, "status", "--porcelain") == ""
+    running.api("DELETE", f"/notes/{low}", permanent=1)
+    p = running.copy(tmp_path / "rest again")
+    assert take(kb, p)["counts"]["compared"] > 1
+    put(root / ".git/MERGE_HEAD", kb.git(root, "rev-parse", "HEAD"))
+    sql(p, "update notes set body = 'changed'")
+    assert "a merge is in progress" in kb("import", p.data, "notes", code=3).err
+
+
+@rule
 def test_no_error_of_an_import_holds_a_title(running, two, tmp_path):
     kb, root, work, home, n, add = two
     book = running.book("Zebrabook")
