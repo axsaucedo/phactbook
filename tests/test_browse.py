@@ -96,6 +96,15 @@ def nvim():
     return {"VISUAL": "nvim --clean"}
 
 
+def edit(t):
+    """Opens the page in Neovim and waits until Neovim has answered: what is typed before that may never reach it."""
+    n = t.raw.count(b"\x1b[?1049h")
+    t.send("e")
+    t.wait(lambda: t.raw.count(b"\x1b[?1049h") > n, "the screen of Neovim")
+    t.send(":echo 6*7\r")
+    t.wait(lambda: t.screen.display[-1].startswith("42"), "an answer of Neovim")
+
+
 def children(pid):
     """All processes below one."""
     rows = [tuple(map(int, line.split())) for line in subprocess.check_output(["ps", "-axo", "pid=,ppid="], text=True).splitlines()]
@@ -107,10 +116,11 @@ def children(pid):
 def test_a_real_neovim_changes_the_page(ours, open_):
     root = ours.folder / "sea"
     t = open_(ours, "open", "sea/long", **nvim())
-    t.press("\x04", "\x04")
+    t.press("\x04", "\x04", "j")
     first = t.page()[0]
-    t.send("e")
-    t.wait(lambda: t.screen.display[0].startswith(first))
+    assert first.startswith("Paragraph")  # a blank row would be found anywhere
+    edit(t)
+    assert first in t.text()
     t.send("Oby neovim")
     t.resize(130, 33)  # what happens to the window meanwhile is seen after
     t.send("\x1b:wq\r")
@@ -124,9 +134,7 @@ def test_a_real_neovim_changes_the_page(ours, open_):
     assert ours.git(root, "show", "HEAD:log.md").endswith("- Edited Long.\n")
     assert any(first in row for row in t.page())
     head = ours.git(root, "rev-parse", "HEAD")
-    n = t.raw.count(b"\x1b[?1049h")
-    t.send("e")
-    t.wait(lambda: t.raw.count(b"\x1b[?1049h") > n)
+    edit(t)
     t.send(":q\r")
     t.wait(lambda: "nothing was saved" in t.status)
     assert "log line" not in t.status and ours.git(root, "rev-parse", "HEAD") == head
@@ -140,8 +148,8 @@ def test_kb_write_changes_the_page_while_neovim_has_it(ours, open_):
     root = ours.folder / "sea"
     version = ours.json("show", "sea/moon")["version"]
     t = open_(ours, "open", "sea/moon", **nvim())
-    t.send("e")
-    t.wait(lambda: "# Moon" in t.screen.display[0])
+    edit(t)
+    assert "# Moon" in t.screen.display[0]
     t.send("Omine\x1b")
     t.wait(lambda: "mine" in t.screen.display[0])
     text = ours.folder / "text"
@@ -158,8 +166,8 @@ def test_kb_write_changes_the_page_while_neovim_has_it(ours, open_):
 @pytest.mark.live
 def test_neovim_is_killed(ours, open_):
     t = open_(ours, "open", "sea/moon", **nvim())
-    t.send("e")
-    t.wait(lambda: "# Moon" in t.screen.display[0])
+    edit(t)
+    assert "# Moon" in t.screen.display[0]
     t.send("Omine\x1b:w\r")
     t.wait(lambda: "written" in t.text())
     for pid in children(t.p.pid):
