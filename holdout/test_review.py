@@ -112,3 +112,29 @@ def test_the_browser_at_the_top_of_a_worktree(box, sit):
     t.until(lambda: len(fleet.on("agent")) == len(before) + 2 or fleet.on("main") != fleet.start, "the note")
     fleet.untouched()
     assert box.git(fleet.tree, "show", "HEAD~:docs/sea/tides.md").endswith("By hand.\n") and (fleet.tree / "docs/thoughts/eels.md").exists()
+
+
+@pytest.mark.live
+def test_two_bases_with_the_name_of_one_folder(box, sit):
+    """The base you stand in is not registered, and a registered one has its name. A name never means two pages."""
+    one, two, three = (box.base(f"{n}/research", {"x.md": f"# Page of {n}\n"}) for n in ("one", "two", "three"))
+    box.add(one)
+    ed = str(program(box.root / "ed", BY_HAND))
+    before = [box.git(b, "rev-parse", "HEAD") for b in (one, two)]
+    (listed,) = box.json("pages", ".", cwd=two)
+    assert box.json("show", listed["page"], cwd=two)["text"] == "# Page of two\n", "the name in a list leads to the page in that list"
+    assert (listed["page"], listed["base"]) == ("research-2/x.md", "research-2")
+    assert box.json("show", "x", cwd=two)["page"] == "research-2/x.md"
+    assert box.json("show", "research/x", cwd=two)["text"] == "# Page of one\n", "a registered name stays what it is"
+    got = box.json("edit", "research-2/x", cwd=two, env={"EDITOR": ed})
+    assert got["commit"] == box.git(two, "rev-parse", "HEAD").strip() and box.git(one, "rev-parse", "HEAD") == before[0]
+    # The same with e in the browser, where the names stand below each other.
+    t = sit(cwd=two, EDITOR=ed)
+    t.go("research-2", "Page of two")
+    t.send("e")
+    t.until(lambda: box.git(two, "rev-list", "--count", "HEAD").strip() == "3" or box.git(one, "rev-parse", "HEAD") != before[0], "a commit")
+    assert box.git(one, "rev-parse", "HEAD") == before[0] and (one / "x.md").read_text() == "# Page of one\n"
+    assert box.git(two, "show", "HEAD:x.md") == "# Page of two\nBy hand.\nBy hand.\n"
+    box.kb("add", three, "--name", "research-2")
+    assert box.json("show", "x", cwd=two)["page"] == "research-3/x.md", "and so on"
+    assert box.json("show", "research-2/x", cwd=two)["text"] == "# Page of three\n"
