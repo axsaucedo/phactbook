@@ -49,7 +49,8 @@ pub fn visible(text: &str) -> String {
     let show = |c: char| match c as u32 {
         n @ 0..=31 => char::from_u32(0x2400 + n).unwrap_or('?').to_string(),
         127 => '\u{2421}'.to_string(),
-        n if c.is_control() => format!("\\u{{{n:x}}}"),
+        // The marks that turn the direction of writing make a line read as something it is not.
+        n if c.is_control() || matches!(n, 0x202a..=0x202e | 0x2066..=0x2069) => format!("\\u{{{n:x}}}"),
         _ => c.to_string(),
     };
     text.chars().map(show).collect()

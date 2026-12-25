@@ -129,3 +129,21 @@ def test_an_empty_answer_at_a_terminal_leaves_standard_output_empty(kb, call):
         os.read(main, 1)
     os.close(main), os.close(side)
     assert b"no " in r.stderr
+
+
+MARKS = [chr(n) for n in (*range(0x202A, 0x202F), *range(0x2066, 0x206A))]
+
+
+@pytest.mark.rule
+def test_marks_that_turn_the_writing_are_shown_as_their_code(kb):
+    odd = "".join(f"{m}{n}" for n, m in enumerate(MARKS))
+    shown = "".join(f"\\u{{{ord(m):x}}}{n}" for n, m in enumerate(MARKS))
+    kb("add", root := kb.base("b", {"a.md": f"# T{odd}\n\nmoon {odd}\n[x](gone{odd}.md)\n"}, rules=""))
+    for call in (["pages"], ["find", "moon"], ["check"]):
+        out = kb(*call, code=None).out
+        assert shown in out and not set(MARKS) & set(out), call
+    for call in (["show", "b/a"], ["diff", "b/a"]):
+        out = "\n".join(screen(kb, *call, env={"NO_COLOR": "1"}))  # else each letter may have a colour of its own
+        assert shown in out and not set(MARKS) & set(out), call
+    assert kb("show", "b/a").out.endswith(f"[x](gone{odd}.md)\n") or odd in kb("show", "b/a").out  # a pipe gets the exact text
+    assert odd in kb.json("show", "b/a")["text"]

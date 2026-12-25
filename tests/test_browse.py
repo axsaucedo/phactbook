@@ -571,6 +571,16 @@ def test_a_ticked_item_does_not_shift_the_links(kb, open_):
 
 
 @pytest.mark.rule
+def test_marks_that_turn_the_writing_are_shown_in_every_column(kb, open_):
+    marks = [chr(n) for n in (*range(0x202A, 0x202F), *range(0x2066, 0x206A))]
+    kb("add", kb.base("b", {f"d{m}x/{n}.md": f"# T{m}t\n\nbody {m} text\n" for n, m in enumerate(marks)}, rules=""))
+    t = open_(kb, "open", f"b/d{marks[0]}x/0.md", cols=160, rows=40)
+    code = f"\\u{{{ord(marks[0]):x}}}"
+    assert f"body {code} text" in t.page() and any(f"T{code}t" in row for row in t.rows(1)) and any(f"d{code}x" in row for row in t.rows(0)), t.text()
+    assert not [m for m in marks if m.encode() in t.raw]
+
+
+@pytest.mark.rule
 def test_links_and_the_way_back(sea, open_):
     t = open_(sea, "open", "sea/index")
     t.press("n")
