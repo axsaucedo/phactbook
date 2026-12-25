@@ -265,3 +265,11 @@ def test_what_stays_in_joplin_is_said(box, shelf):
             "the order of notes": re.search(r"\border\b", text), "kb check": "kb check" in text}
     wrong = [k for k, v in fine.items() if not v]
     assert not wrong, (wrong, want, said, text)
+
+
+@pytest.mark.rule
+def test_a_database_that_lacks_a_column_gives_no_sql(box, shelf):
+    """An older client made it. No older client is here, so SQL takes the column away."""
+    p = copy(shelf.still, box.root / "tmp/old")
+    sql(p, ("drop view if exists tags_with_note_count",), ("alter table folders drop column deleted_time",))
+    quiet(box.kb_error("import", p.data, Notes(box).name, code=2))
