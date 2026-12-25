@@ -419,7 +419,7 @@ fn compare(base: &Base, head: &str, p: &Profile, with_exported: bool) -> Res<Don
         version.fields.remove(&key("joplin_id"));
         version.set("joplin_version_of", id_of);
         let mut put = |path: &str, old: Option<String>, new: Option<Vec<u8>>, row: bool| {
-            done.changes.push(Change { path: base.in_repo(path), old, new, saved: false });
+            done.changes.push(Change { path: base.in_repo(path), old, new, saved: false, runs: false });
             if row {
                 done.wrote.push((path.into(), i, notebook.clone()));
             }
@@ -497,7 +497,7 @@ fn compare(base: &Base, head: &str, p: &Profile, with_exported: bool) -> Res<Don
             text.push(b'\n');
         }
         text.extend(format!("{ATTRIBUTES}\n").bytes());
-        done.changes.push(Change { path: base.in_repo(".gitattributes"), old, new: Some(text), saved: false });
+        done.changes.push(Change { path: base.in_repo(".gitattributes"), old, new: Some(text), saved: false, runs: false });
     }
     Ok(done)
 }

@@ -139,7 +139,7 @@ pub fn write(a: &Args) -> Res<i32> {
     let log = log_edit(&base, said)?;
     let landed = land(&repo, &base.root, |head| {
         let index = listed.map_or(Ok(None), |l| index_edit(&base, head, &page, Some(l.into())))?;
-        let change = Change { path: base.in_repo(&page), old: version.map(String::from), new: Some(body.clone()), saved: false };
+        let change = Change { path: base.in_repo(&page), old: version.map(String::from), new: Some(body.clone()), saved: false, runs: false };
         Ok(plan(&base, &page, "write", vec![change], [index, log.clone()]))
     })?;
     done(landed, repaired, "is committed", (Tone::Quiet, ""), a)
@@ -248,6 +248,8 @@ pub fn undo(a: &Args) -> Res<i32> {
     if blobs[0] == blobs[1] {
         return Err(wrong(format!("{commit} did not touch {}/{page}", base.name)));
     }
+    let tree = ["--literal-pathspecs", "ls-tree", &format!("{commit}^"), "--", &path];
+    let runs = blobs[0].is_none() && git::must(&repo.top, &tree)?.starts_with("100755");
     let line = |i: usize| blobs.get(i).and_then(|b| base.line_of(index.as_ref()?, &b.as_ref()?.1, &page));
     let (now, before) = (line(2), line(3));
     let short: String = commit.chars().take(12).collect();
@@ -266,7 +268,7 @@ pub fn undo(a: &Args) -> Res<i32> {
         }
         let edit = if now == before { None } else { index_edit(&base, head, &page, before.clone())? };
         let old = fs::read(base.root.join(&page)).ok().map(|raw| git::version(&repo.top, &raw)).transpose()?;
-        let change = Change { path: path.clone(), old, new: blobs[1].as_ref().map(|b| b.1.clone()), saved: false };
+        let change = Change { path: path.clone(), old, new: blobs[1].as_ref().map(|b| b.1.clone()), saved: false, runs };
         Ok(plan(&base, &page, &format!("take back {short} in"), vec![change], [edit, log.clone()]))
     })?;
     let what = match (&blobs[0], &blobs[1]) {
@@ -312,7 +314,7 @@ pub fn keep(text: &str) -> Res<Landed> {
         let slug = slug(&title);
         let names = std::iter::once(format!("{slug}.md")).chain((2..).map(|n| format!("{slug}-{n}.md")));
         let name = names.into_iter().find(|n| !taken.contains(&n.to_lowercase())).unwrap_or_default();
-        let change = Change { path: base.in_repo(&name), old: None, new: Some(page.clone().into()), saved: false };
+        let change = Change { path: base.in_repo(&name), old: None, new: Some(page.clone().into()), saved: false, runs: false };
         Ok(plan(&base, &name, "note", vec![change], [None, None]))
     })?;
     landed.repaired = repaired.or(landed.repaired);
@@ -440,7 +442,7 @@ impl Draft {
                 if let Some(why) = &why {
                     return Err(refused(why.clone()));
                 }
-                let change = Change { path: base.in_repo(page), old: None, new: Some(self.after.clone()), saved: true };
+                let change = Change { path: base.in_repo(page), old: None, new: Some(self.after.clone()), saved: true, runs: false };
                 Ok(plan(base, page, "edit", vec![change], [None, log.clone()]))
             });
             if why.is_none() {
@@ -477,7 +479,7 @@ pub fn edit(a: &Args) -> Res<i32> {
 pub fn own_rules(base: &Base) -> Res<Landed> {
     let text = toml::to_string(&base.rules).map_err(|e| wrong(e.to_string()))?;
     land(repo(base)?, &base.root, |_| {
-        let change = Change { path: base.in_repo("kb.toml"), old: None, new: Some(text.clone().into()), saved: false };
+        let change = Change { path: base.in_repo("kb.toml"), old: None, new: Some(text.clone().into()), saved: false, runs: false };
         let message = "docs: add the rules of this knowledge base".into();
         Ok(Plan { name: format!("{}/kb.toml", base.name), message, changes: vec![change], edits: vec![] })
     })

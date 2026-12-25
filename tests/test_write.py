@@ -659,3 +659,49 @@ def test_a_write_costs_the_same_number_of_git_calls_beside_many_pages(kb):
     w.run(*NEW, env={"GIT_TRACE2_EVENT": str(trace)})
     calls = sum('"event":"start"' in row for row in trace.read_text().splitlines())
     assert calls <= 40, calls
+
+
+def modes(w, *names):
+    """What the commit, the staging area and the disk say. git's mode has the executable bit and no other."""
+    rows = [dict(reversed(r.split("\t")) for r in w.git(*call).splitlines()) for call in (["ls-tree", "-r", "HEAD"], ["ls-files", "-s"])]
+    return {n: (*(r[w.prefix + n][:6] for r in rows), oct((w.root / n).stat().st_mode & 0o777)) for n in names}
+
+
+@live
+@pytest.mark.parametrize("sub", ["", "docs/kb/"])
+def test_a_write_keeps_the_mode_of_every_file(kb, sub):
+    w, names = make(kb, sub=sub), ("a.md", "index.md", "log.md")
+    for n in names:
+        (w.root / n).chmod(0o755)
+    (w.root / "b.md").chmod(0o700)
+    w.git("commit", "-qam", "modes")
+    keeps = {n: ("100755", "100755", "0o755") for n in names} | {"b.md": ("100755", "100755", "0o700")}
+    for n in range(2):  # the second write was refused, since the first had left a change behind
+        w.run("write", "w/a.md", "--read", w.version("a.md"), "--index", f"- [A](a.md) {n}", "--log", f"- {n}", body=f"{n}\n")
+        assert modes(w, *keeps) == keeps and w.git("status", "--porcelain") == ""
+    w.run("edit", "w/b.md", "--log", "- by hand", env={"VISUAL": "sh -c 'echo more >> \"$1\"' x"})
+    w.run("undo", "w/a.md")
+    assert modes(w, *keeps) == keeps and w.git("status", "--porcelain") == ""
+    w.git("rm", "-q", w.root / "a.md")
+    w.git("commit", "-qm", "gone")
+    w.run("undo", "w/a.md")
+    assert modes(w, *keeps) == keeps and w.git("status", "--porcelain") == ""  # it comes back as it was
+    w.run(*NEW)
+    assert modes(w, "new.md") == {"new.md": ("100644", "100644", "0o644")}
+    w.sound()
+
+
+@live
+def test_a_mode_that_somebody_changed_and_did_not_commit_stays_theirs(w):
+    (w.root / "index.md").chmod(0o755)
+    w.run(*NEW)
+    assert modes(w, "index.md") == {"index.md": ("100644", "100644", "0o755")} and w.git("status", "--porcelain") == " M index.md\n"
+
+
+@live
+def test_a_killed_write_keeps_the_mode_too(w):
+    (w.root / "a.md").chmod(0o755)
+    w.git("commit", "-qam", "modes")
+    w.kill("write", "w/a.md", "--read", w.version("a.md"), "--log", "- x", at="branch moved")
+    w.run("write", "w/b.md", "--read", w.version("b.md"), "--log", "- y")
+    assert modes(w, "a.md") == {"a.md": ("100755", "100755", "0o755")} and w.git("status", "--porcelain") == ""
