@@ -114,3 +114,18 @@ def test_quotes_around_an_id_make_no_second_page(box, shelf):
     assert (got.each().get("ours"), got.each()["same"]) == (2, first["new"] - 3), got.counts
     after = notes.files()
     assert {k: after[k] for k in files} == files and len(after) <= len(files) + 1, "only the note whose id cannot be read may come again"
+
+
+@pytest.mark.live
+def test_nobody_is_told_to_delete_a_page_with_words_of_their_own(box, shelf):
+    """Two notes went to the trash of Joplin. One page is as it came, and the other holds the only copy of what was added here."""
+    notes = Notes(box)
+    notes.take(shelf.still)
+    at = paths(notes, shelf)
+    edit(notes.at / at["went with words"], "text of", "words of mine, and text of")
+    box.commit(notes.at)
+    got = notes.take(shelf.later)
+    assert got.counts["gone"] == 2
+    [mine], [other] = got.about(f"{at['went with words']}\""), got.about(f"{at['went']}\"")
+    assert "Delete it" not in mine["message"] and mine["message"] != other["message"], mine
+    assert "words of mine" in notes.files()[at["went with words"]].decode()
