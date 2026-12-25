@@ -129,3 +129,38 @@ def test_nobody_is_told_to_delete_a_page_with_words_of_their_own(box, shelf):
     [mine], [other] = got.about(f"{at['went with words']}\""), got.about(f"{at['went']}\"")
     assert "Delete it" not in mine["message"] and mine["message"] != other["message"], mine
     assert "words of mine" in notes.files()[at["went with words"]].decode()
+
+
+def quiet(said):
+    """An error holds no title, no name made from one, not even in the code in which git writes it, and no SQL."""
+    plain = re.sub(r"(?:\\[0-7]{3})+", lambda m: bytes(int(o, 8) for o in m[0].split("\\")[1:]).decode("utf-8", "replace"), said)
+    assert not re.search(NAMES, plain, re.I) and not re.search(r"\bselect\b.*\bfrom\b", plain, re.I | re.S), plain
+
+
+def stops(box, profile, ids, column=None):
+    """The import ends before it writes, and says which row it is about."""
+    notes = Notes(box, f"notes-{len(list(box.root.iterdir()))}")
+    before = notes.files()
+    r = box.run("import", profile.data, notes.name)
+    said = r.stderr.decode()
+    assert r.returncode in (2, 3) and not r.stdout, (column, r)
+    assert notes.files() == before and notes.head() == notes.start and notes.clean()
+    assert any(i in said for i in ids), ("no id in it", said)
+    assert column is None or re.search(rf"\b{column}\b", said), (f"it does not name {column}", said)
+    quiet(said)
+
+
+def odd(box, shelf, statement, *values):
+    p = copy(shelf.still, box.root / "tmp" / f"p{len(list(box.root.glob('tmp/*')))}")
+    sql(p, (statement, values))
+    return p
+
+
+@pytest.mark.rule
+def test_text_that_is_not_stored_as_text_stops_the_import(box, shelf):
+    """An empty page in its place, and a comparison that says it is right, would be a loss that nobody sees. No client writes such a row, so SQL does."""
+    note = shelf.ids["people"]
+    for column in ("body", "title", "author"):
+        stops(box, odd(box, shelf, f"update notes set {column}=? where id=?", b"Zebra in bytes", note), [note], column)
+    book = shelf.books[BOOK]
+    stops(box, odd(box, shelf, "update folders set title=? where id=?", b"Zebra in bytes", book), [book], "title")
