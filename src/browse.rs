@@ -700,6 +700,10 @@ impl App {
         if let Ok(flags) = flags {
             let _ = fcntl_setfl(stdout(), flags);
         }
+        // Keys that came in one read with the one that opened the editor were meant for it, and must not act here as commands.
+        while event::poll(Duration::ZERO).unwrap_or(false) {
+            let _ = event::read();
+        }
         if done.is_err() {
             let _ = execute!(stdout(), event::DisableMouseCapture, event::PopKeyboardEnhancementFlags, cursor::SetCursorStyle::DefaultUserShape);
         }

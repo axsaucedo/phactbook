@@ -186,6 +186,17 @@ def editor(kb, name, script):
 
 
 @pytest.mark.rule
+def test_keys_typed_ahead_of_the_editor_are_no_commands(ours, open_):
+    t = open_(ours, "open", "sea/long", VISUAL=editor(ours, "vim", 'echo more >> "$page"'))
+    t.send("eOby q")  # one read takes them all, before the editor is there
+    t.wait(lambda: "log line" in t.status)
+    t.press(FOCUS)
+    assert "- Edited Long." in t.status and "Oby" not in t.status, t.status
+    t.press("\r")
+    assert "● sea/long.md is committed" in t.status and "Long" in t.title(-1) + t.page()[0]
+
+
+@pytest.mark.rule
 def test_the_line_for_the_log(ours, open_):
     root = ours.folder / "sea"
     log = lambda: ours.git(root, "show", "HEAD:log.md").splitlines()[-1]
