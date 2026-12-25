@@ -94,3 +94,23 @@ def test_front_matter_in_another_form_of_yaml_is_kept_or_named(box, shelf):
     }
     wrong = [k for k, v in fine.items() if not v]
     assert not wrong, "\n".join(wrong)
+
+
+@pytest.mark.live
+def test_quotes_around_an_id_make_no_second_page(box, shelf):
+    """In YAML the quotes change nothing, so it is the page of the same note, with words that somebody added."""
+    notes = Notes(box)
+    first = notes.take(shelf.still).each()
+    at = paths(notes, shelf)
+    for key, quote in (("plain", '"'), ("people", "'")):
+        form(notes, at[key], r"^joplin_id: (\w+)$", rf"joplin_id: {quote}\1{quote}")
+        edit(notes.at / at[key], f"text of {key}\n", f"text of {key}\nand words of mine\n")
+    form(notes, at["book"], r"^joplin_id: .*$", "joplin_id: [not, an, id]")
+    box.commit(notes.at)
+    files = notes.files()
+    got = notes.take(shelf.still)
+    assert got.about(at["book"]), "a page whose id cannot be read is named"
+    assert not got.about(at["plain"]) and not got.about(at["people"]), got.reports
+    assert (got.each().get("ours"), got.each()["same"]) == (2, first["new"] - 3), got.counts
+    after = notes.files()
+    assert {k: after[k] for k in files} == files and len(after) <= len(files) + 1, "only the note whose id cannot be read may come again"
