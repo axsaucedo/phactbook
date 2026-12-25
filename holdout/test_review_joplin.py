@@ -180,3 +180,20 @@ def test_bytes_that_are_not_utf_8_are_named_by_their_id(box, shelf):
 def test_a_note_that_lies_too_deep_is_named_by_its_id(box, shelf):
     """Twelve notebooks of the client in each other, each with a name of 100 letters. No file system here takes that path."""
     stops(box, shelf.deep, [shelf.ids["deep"], *(i for path, i in shelf.books.items() if "zzz" in path)])
+
+
+@pytest.mark.rule
+def test_an_import_that_was_taken_back_says_how_the_notes_come_again(box, shelf):
+    """The first evening: import, look, take it back with git, and import again."""
+    notes = Notes(box)
+    first = box.kb("import", shelf.still.data, "notes")
+    assert "revert" not in first, "nothing was deleted yet"
+    came = {p.path for p in notes.pages().values()}
+    notes.git("revert", "--no-edit", "HEAD")
+    removed = notes.head()
+    again = box.kb("import", shelf.still.data, "notes")
+    assert notes.pages() == {} and "revert" in again, again
+    # What it says is true. The second import wrote only .gitattributes, and in the way that the revert wants it.
+    notes.git("revert", "--no-commit", removed, ok=False), notes.git("add", "-A"), notes.git("commit", "-qm", "back")
+    assert {p.path for p in notes.pages().values()} == came
+    assert notes.take(shelf.still).each()["same"] == len(came)
