@@ -59,3 +59,29 @@ In a pane of ph the purple is one exact colour, which the shader of ph lights. I
 
 - **Right:** the third column follows at once as you move, the chosen row glides to its new place, the table has straight columns, and after `q` and `kb` you are back on the same page.
 - **Broken:** a key that seems to wait, a line that does not close, or a terminal that stays odd after `q`.
+
+### 2. Follow links and come back
+
+In the browser, open `Tides` with `l`. `n` goes to the next link, `Enter` follows it, `Ctrl-o` comes back. `b` lists the pages that link to this one, and `Esc` closes the list.
+
+![The page Tides with its first link, moon, chosen. The last row says link 1 of 3](docs/walkthrough/04-link-chosen.svg)
+
+*`kb`, on Tides, then `n`, on a terminal of 120 x 26 cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+
+![A list of four pages that link to Tides, with the handbook beside it](docs/walkthrough/05-backlinks.svg)
+
+*the same page, then `b`, on a terminal of 120 x 26 cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+
+- **Right:** `Ctrl-o` brings you to the same line with the same link still chosen.
+- **Broken:** you land at the top of the page, or a link opens another page than the one the last row names.
+
+### 3. Search while you type
+
+In the browser press `/` and type `low water`. `Tab` changes to all bases, `Enter` opens the page at its match, `Esc` goes back to where you were.
+
+![Two pages hold both words, and the words are marked in the page on the right](docs/walkthrough/06-search.svg)
+
+*`kb`, then `/low water`, on a terminal of 120 x 26 cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+
+- **Right:** the list shrinks with every letter, and both words stand on every page in it.
+- **Broken:** a page in the list that does not hold both words.
