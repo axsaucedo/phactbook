@@ -105,7 +105,7 @@ Press `/` and type `low water`. `Tab` changes to all bases, `Enter` opens the pa
 ```sh
 export KB_CONFIG=tmp/demo/config.toml; sh docs/walkthrough/demo.sh
 target/release/kb open harbour/ferry
-git -C tmp/demo/harbour log -1 --stat
+git --no-pager -C tmp/demo/harbour log -1 --stat
 ```
 
 Press `e`. Your editor opens at the line that stands at the top of the column, here the first. Change `18:30` to `18:45`, save and quit. The last row asks for a line for the log and has one ready: press `Enter`. Then `q` quits, and git shows the commit.
@@ -214,7 +214,7 @@ export KB_CONFIG=tmp/demo/config.toml; sh docs/walkthrough/demo.sh
 V=$(target/release/kb show harbour/moon --json | jq -r .version)
 (target/release/kb show harbour/moon --json | jq -j .text; printf '\nThe neap tide comes 7 days after. **read**\n') > tmp/demo/moon.txt
 target/release/kb write harbour/moon --read "$V" --log '- Named the neap tide.' < tmp/demo/moon.txt
-git -C tmp/demo/harbour show --stat --format=%s
+git --no-pager -C tmp/demo/harbour show --stat --format=%s
 git -C tmp/demo/harbour status --short
 ```
 
@@ -254,7 +254,7 @@ target/release/kb write harbour/moon --read "$V" --log '- Named the neap tide.' 
 target/release/kb history harbour/moon
 target/release/kb diff harbour/moon
 target/release/kb undo harbour/moon
-git -C tmp/demo/harbour show --format=%s
+git --no-pager -C tmp/demo/harbour show --format=%s
 ```
 
 ![Two commits of the page, and the difference that the last one made](docs/walkthrough/16-history.svg)
