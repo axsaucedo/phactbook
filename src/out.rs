@@ -257,16 +257,11 @@ pub fn export(folder: Option<&Path>, root: &str, counts: &Counts, all: &[Report]
     if let Some(folder) = folder {
         s.prose(Tone::Plain, &format!("The files are in {}. All notes come as new ones, under one new notebook: {root}", folder.display()));
         s.prose(Tone::Plain, "Take one of these three ways in:");
-        let batch = |name: &str| glow(format!("joplin batch \"{}/{name}\"", folder.display())).path();
-        s.table(
-            &[
-                vec![plain("the desktop app"), glow("File > Import > RAW, and this folder")],
-                vec![plain("an empty profile"), batch("into-empty.txt")],
-                vec![plain("a profile in use, all in one notebook"), batch("into-used.txt")],
-            ],
-            2,
-            false,
-        );
+        s.line(&[plain("The desktop app:  "), glow("File > Import > RAW, and this folder")]);
+        for (into, name) in [("An empty profile:", "into-empty.txt"), ("A profile in use, all in one notebook:", "into-used.txt")] {
+            s.prose(Tone::Plain, into);
+            s.whole(&format!("joplin batch \"{}/{name}\"", folder.display()));
+        }
         s.prose(
             Tone::Plain,
             &format!(
