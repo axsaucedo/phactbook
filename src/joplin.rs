@@ -230,6 +230,25 @@ struct Profile {
 const NOTE: &str = "id parent_id title body user_created_time user_updated_time is_todo todo_due todo_completed author source_url markup_language \
                     encryption_applied is_conflict deleted_time source_application latitude longitude altitude";
 
+/// Refuses a value of another kind than its column has, which would else become an empty text or the year 1970 without a word.
+fn sound(p: &Profile) -> Res<()> {
+    const TEXT: [&str; 7] = ["id", "parent_id", "title", "body", "author", "source_url", "source_application"];
+    for (what, item) in p.notes.iter().map(|n| ("note", n)).chain(p.books.values().map(|b| ("notebook", b))) {
+        let good = |column: &str, value: &Value| match value {
+            Value::Null => true,
+            Value::Text(t) => TEXT.contains(&column) || t.is_empty(),
+            Value::Blob(_) => false,
+            _ => !TEXT.contains(&column),
+        };
+        if let Some((column, _)) = item.0.iter().find(|(c, v)| !good(c, v)) {
+            let kind = if TEXT.contains(column) { "text" } else { "a number" };
+            let row = format!("the {what} {} has a {column} that is not {kind}", item.text("id"));
+            return Err(refused(format!("{row}, so kb cannot take it over whole, and nothing was imported")));
+        }
+    }
+    Ok(())
+}
+
 /// Reads all rows in one short transaction, since Joplin cannot write while it is open.
 fn profile(folder: &str) -> Res<Profile> {
     let path = expand(folder).join("database.sqlite");
@@ -255,12 +274,14 @@ fn profile(folder: &str) -> Res<Profile> {
         let books = rows("folders", "id parent_id title deleted_time encryption_applied")?.into_iter().map(|b| (b.text("id").into(), b)).collect();
         Ok(Profile { notes, books, attachments: rows("resources", "id")?.len(), tags: rows("note_tags", "id")?.len() })
     };
-    read().map_err(|e| match e.sqlite_error().map(|e| e.extended_code.get()) {
+    let profile = read().map_err(|e| match e.sqlite_error().map(|e| e.extended_code.get()) {
         Some(rusqlite::ffi::SQLITE_READONLY_ROLLBACK) => {
             refused(format!("Joplin stopped in the middle of a write to {}. Start Joplin and close it once, then import again", path.display()))
         }
         _ => fail(e.to_string()),
-    })
+    })?;
+    sound(&profile)?;
+    Ok(profile)
 }
 
 /// The notebooks of a note. If it is left out, the first reason that holds for it or for a notebook above it.

@@ -488,6 +488,22 @@ def test_what_an_import_refuses(running, two, tmp_path):
 
 
 @rule
+@pytest.mark.parametrize("table, column, value", [
+    ("notes", "body", b"Zebra"), ("notes", "title", b"Zebra"), ("notes", "author", b"Zebra"), ("folders", "title", b"Zebra"), ("notes", "user_updated_time", "Zebra"),
+    ("notes", "todo_due", b"1")])
+def test_a_row_that_kb_cannot_read_stops_the_import(running, two, tmp_path, table, column, value):
+    """No client that we know writes such rows, so SQL does."""
+    kb, root, work, home, n, add = two
+    add("one")
+    p = running.copy(tmp_path / "rest")
+    row = work if table == "folders" else n["one"]
+    sql(p, (f"update {table} set {column} = ? where id = ?", (value, row)))
+    r = kb("import", p.data, "notes", code=3)
+    assert row in r.err and column in r.err and SECRET.lower() not in r.err.lower() and r.out == ""
+    assert ("notebook" if table == "folders" else "note") in r.err and not list(root.rglob("*.md")) and kb.git(root, "status", "--porcelain") == ""
+
+
+@rule
 def test_hundreds_of_pages_land_at_once(running, two, tmp_path):
     kb, root, work, home, n, add = two
     p = running.copy(tmp_path / "rest")
