@@ -276,3 +276,62 @@ def test_a_ticked_item_is_no_link(box, sit):
     shown = box.json("show", "sea/list")["links"]
     assert [(link["target"], link["line"]) for link in shown] == [("a.md", 3), ("b.md", 4)]
     assert box.json("show", "sea/wrong")["backlinks"] == []
+
+
+def at_terminal(box, *args):
+    """Standard output is a terminal and standard error a pipe, so that each can be read alone."""
+    master, slave = pty.openpty()
+    p = subprocess.Popen([KB, *args], cwd=box.root, env=box.env, stdin=slave, stdout=slave, stderr=subprocess.PIPE)
+    err = p.communicate(timeout=SLOW)[1]
+    os.set_blocking(master, False)
+    try:
+        out = os.read(master, 65536)
+    except BlockingIOError:
+        out = b""
+    os.close(slave), os.close(master)
+    return p.returncode, out, err
+
+
+@pytest.mark.rule
+def test_small_answers(box, sit):
+    """Every one is tried, so that the first that is wrong does not hide the others."""
+    wrong = []
+
+    def right(what, true):
+        wrong.extend([] if true else [what])
+
+    def silent(what, code, *args):
+        r = box.run(*args)
+        right(f"{what}, in a pipe", (r.returncode, r.stdout) == (code, b"") and r.stderr.strip())
+        got, out, err = at_terminal(box, *args)
+        right(f"{what}, at a terminal", (got, out) == (code, b"") and err.strip())
+
+    silent("no base", 0, "bases")
+    # Marks that turn the direction of writing, one in each place that is drawn: a name, a title, a line that is found.
+    turn = {n: chr(n) for n in (*range(0x202A, 0x202F), *range(0x2066, 0x206A))}
+    at = box.base("sea", {"tides.md": "# Tides\n", "1:x.md": "# One\n", "turn.md": f"# Turned {turn[0x202E]}title\n\n" + "".join(f"word {c}end\n\n" for c in turn.values()),
+                          f"name {turn[0x2066]}x.md": "# Name\n"})
+    box.add(at)
+    silent("no hit", 1, "find", "nowhere-at-all")
+    right("no hit as JSON is an empty list", json.loads(box.run("find", "nowhere-at-all", "--json").stdout) == [])
+
+    put(at / "tides.md", "# Tides\n\nmore\n"), put(at / "young.md", "# Young\n")
+    box.git(at, "config", "color.diff", "always")
+    for page in ("tides", "young", "turn"):  # Changed, never committed, and committed.
+        for more in ([], ["--json"]):
+            r = box.run("diff", f"sea/{page}", *more)
+            right(f"diff of {page} {more} without colour codes", r.returncode == 0 and b"@@" in r.stdout and b"\x1b" not in r.stdout and b"u001b" not in r.stdout)
+
+    # git reads a number and a colon at the start of a name as a place in the staging area.
+    r = box.run("write", "sea/1:x", "--read", box.json("show", "sea/1:x")["version"], data=b"# Two\n")
+    right(f"a page named 1:x.md can be written: {r.stderr.decode()}", r.returncode == 0 and box.git(at, "show", "HEAD:1:x.md") == "# Two\n")
+
+    # Without colours, since a code between two letters would hide a word from the check.
+    drawn = {" ".join(a): box.tty(*a, NO_COLOR="1").decode() for a in (["find", "end"], ["show", "sea/turn"], ["pages"], ["find", "turned"])}
+    t = sit("open", "sea/turn")
+    drawn["the browser"] = t.raw.decode(errors="replace")
+    for where, text in drawn.items():
+        right(f"{where} turns nothing", not any(c in text for c in turn.values()))
+    right("each mark of a page is shown escaped", all(f"{n:x}" in drawn["show sea/turn"].lower() and f"{n:x}" in t.text().lower() for n in turn))
+    right("and those of a title and of a name", "202e" in drawn["pages"].lower() and "2066" in drawn["pages"].lower())
+    assert wrong == []
