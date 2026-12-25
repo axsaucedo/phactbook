@@ -152,3 +152,30 @@ git -C tmp/demo/harbour revert --no-edit HEAD
 
 - **Right:** it names the commit and the line that was lost. After the revert the error is gone.
 - **Broken:** the log still counts as healthy after the bad commit, or as broken after the revert.
+
+### 8. Search from the shell
+
+```sh
+kb find gate
+rg -il gate tmp/demo/harbour
+```
+
+![kb finds two pages with their lines, and ripgrep names the same two files below](docs/walkthrough/12-find.svg)
+
+*both commands, one after the other, on a terminal of 120 columns cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+
+- **Right:** both name the same pages. Several words find the pages that hold all of them, in any letter case.
+- **Broken:** ripgrep names a page that `kb` does not.
+
+### 9. Read as an agent does
+
+```sh
+kb show harbour/moon --json
+```
+
+![JSON with the text of the page, its version, one link and three backlinks](docs/walkthrough/13-show-json.svg)
+
+*`kb show harbour/moon --json`, on a terminal of 120 columns cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+
+- **Right:** plain JSON without colours, also in a terminal. `kb bases`, `kb pages harbour` and every other command take `--json` too, and `kb skill` prints what an agent has to know.
+- **Broken:** `kb show harbour/moon --json | jq .` complains.
