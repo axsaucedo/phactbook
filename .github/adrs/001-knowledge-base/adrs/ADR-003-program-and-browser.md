@@ -81,3 +81,5 @@ It draws exactly one frame for each event, between the marks of synchronized out
 - `ph view` takes the owner's focus, so only a key press of his calls it. The checks use a stand-in.
 - `ph read` shows no colour, so the checks do not run in ph.
 - Whether it looks and feels right is his to judge. `STATUS.md` gives the command.
+
+**Small answers.** `kb bases` without a base and `kb find` without a hit say so on standard error at a terminal and through a pipe, and leave standard output empty. A message that asks for a notes base gives commands that work as they stand, from nothing to the first note. `diff` has no colour codes from git's own settings. Characters that turn the direction of writing are shown escaped.
