@@ -122,8 +122,8 @@ fn target_folder(word: &str, base: &Base) -> Res<PathBuf> {
     let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else { return Err(wrong(format!("{word} cannot be a new folder"))) };
     let parent = parent.canonicalize().map_err(|e| wrong(format!("{}: {e}", parent.display())))?;
     let path = parent.join(name);
-    if path.to_string_lossy().contains(['"', '\'', '\\', '\n', '\r']) {
-        return Err(refused("the path of the folder has a quote mark, a backslash or a line break, which Joplin would read as something else"));
+    if path.to_string_lossy().contains(['"', '\\', '\n', '\r']) {
+        return Err(refused("the path of the folder has a double quote mark, a backslash or a line break, which Joplin would read as something else"));
     }
     if path.starts_with(&base.root) {
         return Err(refused(format!("{} lies in the base itself", path.display())));

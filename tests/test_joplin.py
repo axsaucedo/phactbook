@@ -523,12 +523,13 @@ def test_the_way_back_into_an_empty_profile_and_one_in_use(running, tmp_path):
     here = {f: page(root / f) for f in pages(root)[0].values()}
 
     before = tree(root)
-    said = kb.json("export", "notes", tmp_path / "out")
-    assert set(said) == {"folder", "counts", "reports"} and said["folder"] == str(tmp_path / "out") and said["counts"]["notes"] == len(here) + 3 and tree(root) == before
+    out, some = tmp_path / "Ana's way  back", tmp_path / "it's 'here'"  # Joplin reads both paths from a line of a batch file
+    said = kb.json("export", "notes", out)
+    assert set(said) == {"folder", "counts", "reports"} and said["folder"] == str(out) and said["counts"]["notes"] == len(here) + 3 and tree(root) == before
     reports = {r["page"]: r["message"] for r in said["reports"]}
     assert set(reports) == {"notes/way-back/links.md", "notes/way-back/ours.md", None} and "mood" in reports[None] and "0" * 32 in reports["notes/way-back/links.md"]
     empty = Profile(tmp_path / "empty")
-    raw, told = back(empty, tmp_path / "out", "into-empty.txt")
+    raw, told = back(empty, out, "into-empty.txt")
     stored = {r["id"]: r for r in empty.rows("notes")}  # the export cannot hold each title, and the rows can
     assert len(stored) == said["counts"]["notes"] and re.search(rf"\b{len(stored)}\b", told)
     by_title = {r["title"]: r for r in stored.values()}
@@ -554,10 +555,10 @@ def test_the_way_back_into_an_empty_profile_and_one_in_use(running, tmp_path):
     assert notebook(raw, by_title["old"]["parent_id"]) == [top, "way-back"]
 
     # Into the profile they came from, only what is new or changed. The next import leaves the copies out, unless it is told.
-    said = kb.json("export", "notes", tmp_path / "some", "--changed")
+    said = kb.json("export", "notes", some, "--changed")
     assert said["counts"]["notes"] == 4 and said["counts"]["unchanged"] == len(here) - 1
     old = {t: {r["id"]: r for r in p.rows(t)} for t in ("notes", "folders", "tags", "note_tags", "resources")}
-    _, told = back(p, tmp_path / "some", "into-used.txt")
+    _, told = back(p, some, "into-used.txt")
     now = {t: {r["id"]: r for r in p.rows(t)} for t in old}
     assert all(now[t][i] == r for t in old for i, r in old[t].items()) and len(now["notes"]) == len(old["notes"]) + 4
     assert re.search(r"From kb \d{4}-\d\d-\d\d \d{6}: 4 notes", told), told
@@ -575,7 +576,7 @@ def test_what_an_export_refuses_and_leaves_out(kb, tmp_path):
     put(root / "secret.md", "x")
     kb("add", root, "--accept")
     (tmp_path / "there").mkdir()
-    for to, code in ((tmp_path / "there", 3), (root / "in", 3), (tmp_path / "no/where", 2), (tmp_path / 'a "b"', 3), (tmp_path / "it's", 3)):
+    for to, code in ((tmp_path / "there", 3), (root / "in", 3), (tmp_path / "no/where", 2), (tmp_path / 'a "b"', 3), (tmp_path / "a\\b", 3), (tmp_path / "a\nb", 3)):
         assert kb("export", "w", to, code=code).out == ""
     assert not (root / "in").exists() and list((tmp_path / "there").iterdir()) == []
     said = kb.json("export", "w", "out")
