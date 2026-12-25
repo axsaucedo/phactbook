@@ -3,3 +3,8 @@
 - 2026-12-24. git starts maintenance in the background and changes `.git` while a check compares it. The holdout home turns it off.
 - 2026-12-24. The total in Joplin's `status` leaves out notes in conflict, so it cannot be the only count.
 - 2026-12-24. A tight loop of commits once lost an old git object. The cause was not found.
+- 2026-12-25. Joplin's import also changes ids inside code blocks: a `:/id` there gets a made-up id, and so does the same id as plain text in that note.
+- 2026-12-25. Copying a live profile with the file system can fail or tear the database. SQLite's own backup is safe.
+- 2026-12-25. If somebody reverts an import in git, the next import takes those notes as deleted here, and they stay away. The builder read this from the rule and nobody ran it. The README has to say it.
+- 2026-12-25. 44 of 51 holdout cases passed at first. Six stopped at one cause: the design said "a quote mark" and meant the double one, so a folder named "Ana's way back" was refused. The other was a line separator in a title.
+- 2026-12-25. Two workers each brought the skill text to just under its limit of 900 words, so merging them breaks it. A budget that several share needs an owner.
