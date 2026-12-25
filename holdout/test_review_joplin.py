@@ -164,3 +164,19 @@ def test_text_that_is_not_stored_as_text_stops_the_import(box, shelf):
         stops(box, odd(box, shelf, f"update notes set {column}=? where id=?", b"Zebra in bytes", note), [note], column)
     book = shelf.books[BOOK]
     stops(box, odd(box, shelf, "update folders set title=? where id=?", b"Zebra in bytes", book), [book], "title")
+
+
+@pytest.mark.rule
+def test_bytes_that_are_not_utf_8_are_named_by_their_id(box, shelf):
+    """With 800 notes nobody finds the one that stops the import otherwise. The client cannot write such bytes, so SQL does."""
+    note = shelf.ids["people"]
+    for column in ("body", "title"):
+        stops(box, odd(box, shelf, f"update notes set {column}=cast(x'5a65627261ff41' as text) where id=?", note), [note], column)
+    book = shelf.books[BOOK]
+    stops(box, odd(box, shelf, "update folders set title=cast(x'5a65627261ff41' as text) where id=?", book), [book], "title")
+
+
+@pytest.mark.live
+def test_a_note_that_lies_too_deep_is_named_by_its_id(box, shelf):
+    """Twelve notebooks of the client in each other, each with a name of 100 letters. No file system here takes that path."""
+    stops(box, shelf.deep, [shelf.ids["deep"], *(i for path, i in shelf.books.items() if "zzz" in path)])
