@@ -185,7 +185,7 @@ def test_in_another_worktree_the_name_means_the_checkout_you_stand_in(kb, own):
     kb("check", "w", at=side, code=1)
     kb("check", "w")
     kb("check", root / "docs", at=side)  # a folder is that folder
-    assert kb.json("bases", at=side)[0]["path"] == str(root / "docs")
+    assert kb.json("bases", at=side)[0]["path"] == str(side) and kb.json("bases")[0]["path"] == str(root / "docs")
 
 
 def test_a_hook_of_git_that_calls_kb_does_not_lead_it_astray(kb):

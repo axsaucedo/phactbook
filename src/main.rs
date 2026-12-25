@@ -265,10 +265,11 @@ fn skill(a: &Args) -> Res<i32> {
 
 fn bases(a: &Args) -> Res<i32> {
     let mut rows = vec![];
-    for e in Config::load()?.bases {
-        let rules = base::rules(&e.dir(), e.rules.as_ref()).map_err(|f| out::say(Tone::Error, &format!("{}: {}", e.name, f.message))).ok();
+    let world = World::new()?;
+    for (p, e) in world.all().iter().zip(&world.config.bases) {
+        let rules = base::rules(&p.root, e.rules.as_ref()).map_err(|f| out::say(Tone::Error, &format!("{}: {}", e.name, f.message))).ok();
         let (rules, own) = rules.map_or((None, false), |(r, own)| (Some(r), own));
-        rows.push(out::BaseRow { path: e.dir().to_string_lossy().into(), name: e.name, own, notes: e.notes, rules });
+        rows.push(out::BaseRow { path: p.root.to_string_lossy().into(), name: e.name.clone(), own, notes: e.notes, rules });
     }
     out::bases(&rows, a.json);
     Ok(0)

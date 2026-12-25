@@ -179,6 +179,8 @@ pub struct Base {
     pub joplin: OnceCell<HashMap<String, String>>,
     /// A page that is not on disk and is treated as if it were.
     pub imagined: Option<String>,
+    /// As in its place: the checkout that does not have it.
+    pub lacks: Option<PathBuf>,
 }
 
 impl Base {
@@ -187,7 +189,7 @@ impl Base {
         let (pages, repo) = pages::list(root)?;
         let (name, root) = (name.to_string(), root.to_path_buf());
         let (folders, files, joplin) = Default::default();
-        let base = Base { name, root, rules, own, repo, pages, folders, files, joplin, imagined: None };
+        let base = Base { name, root, rules, own, repo, pages, folders, files, joplin, imagined: None, lacks: None };
         base.validate()?;
         Ok(base)
     }
@@ -257,11 +259,15 @@ pub struct Place {
     pub root: PathBuf,
     /// Its place in the config, or None for a folder with a kb.toml that nobody registered.
     pub entry: Option<usize>,
+    /// The checkout you stand in, when its branch does not have this base. The name then means the registered folder, to be read only.
+    pub lacks: Option<PathBuf>,
 }
 
 pub struct World {
     pub config: Config,
     pub cwd: PathBuf,
+    /// All registered bases, each as it lies for someone who stands here.
+    places: Vec<Place>,
     pub here: Option<Place>,
 }
 
@@ -270,13 +276,14 @@ impl World {
         let config = Config::load()?;
         let cwd = std::env::current_dir().and_then(|d| d.canonicalize());
         let cwd = cwd.map_err(|e| wrong(format!("the folder you stand in: {e}")))?;
-        let here = place(&config, &cwd)?;
-        Ok(World { config, cwd, here })
+        let (places, here) = places(&config, &cwd)?;
+        Ok(World { config, cwd, places, here })
     }
 
     pub fn load(&self, place: &Place) -> Res<Base> {
         let stored = place.entry.and_then(|i| self.config.bases[i].rules.as_ref());
         let base = Base::load(&place.name, &place.root, stored).map_err(|f| Fail { message: format!("{}: {}", place.name, f.message), ..f })?;
+        let base = Base { lacks: place.lacks.clone(), ..base };
         base.repo.iter().for_each(write::notice);
         Ok(base)
     }
@@ -293,10 +300,15 @@ impl World {
         Some((here, path))
     }
 
+    /// Repairs what a killed write left in a base, but never in a checkout that you only read.
+    pub fn heal(&self, place: &Place) -> Res<Option<String>> {
+        if place.lacks.is_some() { Ok(None) } else { write::repair(&place.root) }
+    }
+
     /// Repairs what a killed write left where this page may lie, and says which page it was.
     pub fn repair(&self, word: &str) -> Res<Option<String>> {
         let places = self.aim(word).map(|(place, _)| place).into_iter().chain(self.here.clone());
-        places.map(|p| write::repair(&p.root)).find(|r| !matches!(r, Ok(None))).unwrap_or(Ok(None))
+        places.map(|p| self.heal(&p)).find(|r| !matches!(r, Ok(None))).unwrap_or(Ok(None))
     }
 
     /// A page as page() finds it, and by its full name also one that is gone.
@@ -346,18 +358,14 @@ impl World {
         Ok((base, path))
     }
 
-    /// All registered bases. The one you stand in is the checkout you stand in.
-    pub fn all(&self) -> Vec<Place> {
-        let one = |(i, e): (usize, &Entry)| match &self.here {
-            Some(h) if h.entry == Some(i) => h.clone(),
-            _ => Place { name: e.name.clone(), root: e.dir(), entry: Some(i) },
-        };
-        self.config.bases.iter().enumerate().map(one).collect()
+    /// All registered bases.
+    pub fn all(&self) -> &[Place] {
+        &self.places
     }
 
     /// The base with this name. A registered one wins over the folder you stand in.
     fn named(&self, name: &str) -> Option<Place> {
-        self.all().into_iter().chain(self.here.clone()).find(|p| p.name == name)
+        self.places.iter().chain(&self.here).find(|p| p.name == name).cloned()
     }
 
     /// A base by its name, else by a folder in it.
@@ -366,15 +374,22 @@ impl World {
             return Ok(place);
         }
         let unknown = || wrong(format!("{word} is no registered base and no folder of one. 'kb bases' lists them, 'kb add' registers a folder"));
-        place(&self.config, &folder(word).map_err(|_| unknown())?)?.ok_or_else(unknown)
+        places(&self.config, &folder(word).map_err(|_| unknown())?)?.1.ok_or_else(unknown)
     }
 
     /// The bases that a command covers: those it names, or all registered ones.
     pub fn chosen(&self, words: &[String]) -> Res<Vec<Place>> {
-        if words.is_empty() {
-            return Ok(self.all());
-        }
         let mut out: Vec<Place> = vec![];
+        if words.is_empty() {
+            for place in &self.places {
+                // Two worktrees may be registered by hand, and here both names mean one folder. It is listed under its own.
+                match out.iter_mut().find(|p| p.root == place.root) {
+                    Some(same) if registered(&self.config, place) => *same = place.clone(),
+                    Some(_) => {}
+                    None => out.push(place.clone()),
+                }
+            }
+        }
         for word in words {
             let place = self.base(word)?;
             if !out.iter().any(|p| p.root == place.root) {
@@ -426,9 +441,37 @@ impl World {
     }
 }
 
-/// The base that holds a folder: the nearest kb.toml upwards, else a registered base, also as another worktree of it.
-fn place(config: &Config, dir: &Path) -> Res<Option<Place>> {
+/// Whether a place is the very folder that was registered, and not that of another checkout.
+fn registered(config: &Config, place: &Place) -> bool {
+    place.entry.is_some_and(|i| config.bases[i].dir() == place.root)
+}
+
+/// What the name of each registered base means for someone in this folder, and the base that holds the folder.
+/// That is the nearest kb.toml upwards, else a registered base.
+fn places(config: &Config, dir: &Path) -> Res<(Vec<Place>, Option<Place>)> {
     let repo = git::repo(dir)?;
+    let mut places = vec![];
+    for (i, e) in config.bases.iter().enumerate() {
+        let mut place = Place { name: e.name.clone(), root: e.dir(), entry: Some(i), lacks: None };
+        // The registered folder may be gone from its own branch, and still be in this one.
+        let near = place.root.ancestors().find(|a| a.is_dir()).unwrap_or(Path::new("/"));
+        if let Some(here) = &repo
+            && may_share(near, here)
+            && let Some(other) = git::repo(near)?
+            && other.common == here.common
+            && other.top != here.top
+        {
+            let rest = place.root.strip_prefix(near).unwrap_or(Path::new(""));
+            // Joining an empty path would put a slash at the end.
+            let spot: PathBuf = here.top.join(other.prefix).join(rest).components().collect();
+            if spot.is_dir() && (e.rules.is_some() || spot.join("kb.toml").exists()) {
+                place.root = spot;
+            } else {
+                place.lacks = Some(here.top.clone());
+            }
+        }
+        places.push(place);
+    }
     let mut own = None;
     for a in dir.ancestors() {
         if a.join("kb.toml").is_file() {
@@ -439,27 +482,10 @@ fn place(config: &Config, dir: &Path) -> Res<Option<Place>> {
             break;
         }
     }
-    let mut spots = vec![];
-    for (i, e) in config.bases.iter().enumerate() {
-        let path = e.dir();
-        if let Some(here) = &repo
-            && may_share(&path, here)
-            && let Some(other) = git::repo(&path)?
-            && other.common == here.common
-            && other.top != here.top
-        {
-            // Joining an empty path would put a slash at the end.
-            spots.push((i, here.top.join(other.prefix).components().collect(), false));
-        }
-        spots.push((i, path, true));
-    }
-    spots.retain(|(_, spot, _)| own.as_ref().map_or(dir.starts_with(spot), |o| o == spot));
-    let best = spots.into_iter().max_by_key(|(_, spot, direct)| (spot.components().count(), *direct));
-    Ok(match (best, own) {
-        (Some((i, root, _)), _) => Some(Place { name: config.bases[i].name.clone(), root, entry: Some(i) }),
-        (None, Some(root)) => Some(Place { name: folder_name(&root), root, entry: None }),
-        (None, None) => None,
-    })
+    let holds = |p: &&Place| p.lacks.is_none() && own.as_ref().map_or(dir.starts_with(&p.root), |o| *o == p.root);
+    let best = places.iter().filter(holds).max_by_key(|p| (p.root.components().count(), registered(config, p))).cloned();
+    let here = best.or(own.map(|root| Place { name: folder_name(&root), root, entry: None, lacks: None }));
+    Ok((places, here))
 }
 
 /// Spares a call of git for each base that plainly lies in another repository.

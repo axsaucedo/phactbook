@@ -239,7 +239,7 @@ fn clock() -> String {
 fn shelves() -> Res<Vec<Shelf>> {
     let world = World::new()?;
     // The folder you stand in counts too, registered or not.
-    let places = world.all().into_iter().chain(world.here.clone().filter(|h| h.entry.is_none()));
+    let places = world.chosen(&[])?.into_iter().chain(world.here.clone().filter(|h| h.entry.is_none()));
     let one = &|p: base::Place| {
         let base = world.load(&p).map(|b| {
             let mut pages = b.read_all();

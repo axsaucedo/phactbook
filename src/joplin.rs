@@ -6,7 +6,7 @@ use crate::{
     git, out,
     pages::{slug, walk},
     refused,
-    write::{Change, Plan, land, repair},
+    write::{Change, Plan, land},
     wrong,
 };
 use rusqlite::{Connection, OpenFlags, types::Value};
@@ -505,7 +505,7 @@ fn compare(base: &Base, head: &str, p: &Profile, with_exported: bool) -> Res<Don
 pub fn import(a: &Args) -> Res<i32> {
     let world = World::new()?;
     let place = world.base(&a.words[1])?;
-    repair(&place.root)?;
+    world.heal(&place)?;
     let base = world.load(&place)?;
     let repo = ours(&base)?;
     if base.rules.log.is_some() || base.rules.index.is_some() {

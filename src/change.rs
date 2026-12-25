@@ -44,7 +44,15 @@ fn repo(base: &Base) -> Res<&Repo> {
     base.repo.as_ref().ok_or_else(|| refused(format!("{} is not in git. Run 'git init' there first", base.root.display())))
 }
 
+/// A base that this branch lacks is that of another checkout, and a write there would land on its branch.
+fn not_elsewhere(base: &Base) -> Res<()> {
+    let Some(top) = &base.lacks else { return Ok(()) };
+    let (name, top, root) = (&base.name, top.display(), base.root.display());
+    Err(refused(format!("the branch of {top} does not have {name}, so it can only be read here. A write would land on another branch, in {root}")))
+}
+
 pub fn ours(base: &Base) -> Res<&Repo> {
+    not_elsewhere(base)?;
     if !base.own {
         return Err(refused(format!("kb writes only into a base with its own kb.toml, and {} has none", base.root.display())));
     }
@@ -266,8 +274,8 @@ pub fn undo(a: &Args) -> Res<i32> {
 
 /// The base for notes, or how to get one.
 pub fn notes(world: &World) -> Res<Place> {
-    let place = world.all().into_iter().find(|p| p.entry.is_some_and(|i| world.config.bases[i].notes));
-    place.ok_or_else(|| refused("no base takes notes yet. 'kb add --notes PATH' makes one do so"))
+    let place = world.all().iter().find(|p| p.entry.is_some_and(|i| world.config.bases[i].notes));
+    place.cloned().ok_or_else(|| refused("no base takes notes yet. 'kb add --notes PATH' makes one do so"))
 }
 
 /// Keeps one thought as one page.
@@ -276,7 +284,7 @@ pub fn keep(text: &str) -> Res<Landed> {
     let title = first.chars().take(100).collect::<String>().trim_end().to_string();
     let world = World::new()?;
     let place = notes(&world)?;
-    let repaired = crate::write::repair(&place.root)?;
+    let repaired = world.heal(&place)?;
     let base = world.load(&place)?;
     let repo = ours(&base)?;
     if base.rules.log.is_some() || base.rules.complete.is_some() {
@@ -324,6 +332,7 @@ impl Draft {
         let world = World::new()?;
         let repaired = world.repair(word)?;
         let (base, page) = world.page(word)?;
+        not_elsewhere(&base)?;
         let dirty = match &base.repo {
             Some(r) => {
                 let args = ["--literal-pathspecs", "status", "--porcelain", "-uall", "--ignored", "--", &base.in_repo(&page)];
