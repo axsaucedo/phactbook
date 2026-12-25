@@ -96,3 +96,14 @@ def test_from_an_empty_home_to_the_first_note(kb, there):
     said = json.loads(run(kb, "kb note Buy milk --json", at=home, **bare))
     assert said["commit"] and "Buy milk" in (home / said["folder"] / said["page"].split("/")[1]).read_text()
     assert sorted(os.listdir(home / "notes")) == ["mine.txt"] if there else True
+
+
+@pytest.mark.live
+def test_diff_has_no_colours_from_the_settings_of_git(kb, w):
+    for name in ("color.diff", "color.ui"):
+        kb.git(w, "config", name, "always")
+    assert "\x1b" not in kb("diff", "w/a").out
+    put(w / "a.md", "two\n")
+    put(w / "new.md", "new\n")
+    for page in ("a", "new"):
+        assert "\x1b" not in kb("diff", f"w/{page}").out and "\x1b" not in kb.json("diff", f"w/{page}")["diff"]

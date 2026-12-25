@@ -202,23 +202,23 @@ pub fn diff(a: &Args) -> Res<i32> {
     let (base, page) = World::new()?.known(&a.words[0])?;
     let (top, path) = (&repo(&base)?.top, base.in_repo(&page));
     let show = |args: &[&str]| -> Res<String> {
-        let r = git::run(top, &[&["--literal-pathspecs", "-c", "color.ui=false"], args, &["--", &path]].concat(), b"")?;
+        let r = git::run(top, &[&["--literal-pathspecs"], args, &["--", &path]].concat(), b"")?;
         Ok(String::from_utf8_lossy(&r.stdout).into_owned())
     };
     let mut out = Diff { page: format!("{}/{page}", base.name), commit: None, diff: String::new() };
     if a.words.len() == 1 {
-        out.diff = show(&["diff", "--no-ext-diff", "HEAD"])?;
+        out.diff = show(&["diff", "--no-color", "--no-ext-diff", "HEAD"])?;
         if out.diff.is_empty()
             && git::ask(top, &["--literal-pathspecs", "ls-files", "--error-unmatch", "--", &path])?.is_none()
             && base.is_page(&page)
         {
-            let r = git::run(top, &["-c", "color.ui=false", "diff", "--no-ext-diff", "--no-index", "--", "/dev/null", &path], b"")?;
+            let r = git::run(top, &["diff", "--no-color", "--no-ext-diff", "--no-index", "--", "/dev/null", &path], b"")?;
             out.diff = String::from_utf8_lossy(&r.stdout).into_owned();
         }
     }
     if out.diff.is_empty() {
         let commit = commit(&base, &page, a.words.get(1))?;
-        out.diff = show(&["show", "--no-ext-diff", "--format=", "--first-parent", "-m", &commit])?;
+        out.diff = show(&["show", "--no-color", "--no-ext-diff", "--format=", "--first-parent", "-m", &commit])?;
         if out.diff.is_empty() {
             return Err(wrong(format!("{commit} did not touch {}", out.page)));
         }
