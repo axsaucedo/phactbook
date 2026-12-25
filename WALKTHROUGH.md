@@ -231,3 +231,35 @@ kb undo harbour/moon
 
 - **Right:** the line about the neap tide is gone, the log has gained a line instead of losing one, and a second `kb undo harbour/moon` brings the text back.
 - **Broken:** the log is shorter than before.
+
+### 13. Let it propose the rules of a folder
+
+```sh
+kb add tmp/demo/boatyard
+```
+
+![The proposed rules for a folder nobody described, with the counts behind each of them](docs/walkthrough/18-proposal.svg)
+
+*`kb add tmp/demo/boatyard`, on a terminal of 120 columns cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+
+`--accept` keeps the rules in the settings of `kb` and leaves the folder alone. `--accept --own` writes them into the folder as `kb.toml` and commits that. Only then does `kb` write there.
+
+- **Right:** it sees that this folder links in another style, `[[Varnish]]`, and it changes nothing: `kb bases` still lists two bases.
+- **Broken:** a file in the folder has changed.
+
+### 14. Let an agent work on a branch
+
+An agent stands in a git worktree and adds the page that is missing:
+
+```sh
+git -C tmp/demo/harbour worktree add -q -b agent ../harbour-agent
+(cd tmp/demo/harbour-agent && printf '# The gate\n\nTwo people, one winch.\n' | kb write harbour/gate --new --index '- [Gate](gate.md)' --log '- Added the gate.'; kb check harbour)
+kb check harbour
+```
+
+![The commit is on the branch agent. The check has no error there, and still one error in the main folder](docs/walkthrough/19-agent.svg)
+
+*the write and both checks, on a terminal of 120 columns cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+
+- **Right:** the commit is on the branch `agent`. The dead link is healed there, and your own folder still has it.
+- **Broken:** the commit says `on main`.
