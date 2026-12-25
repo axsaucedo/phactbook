@@ -286,7 +286,7 @@ pub fn notes(world: &World) -> Res<Place> {
     let free = |name: &String| !world.all().iter().any(|p| p.name == *name) && !expand(&format!("~/{name}")).exists();
     let name = std::iter::once("notes".into()).chain((2..).map(|n| format!("notes-{n}"))).find(free).unwrap_or_default();
     let commands = format!("git init ~/{name}\nkb add --notes --accept --own ~/{name}");
-    place.cloned().ok_or_else(|| refused(format!("no base takes notes yet, and kb add --notes makes one:\n{commands}")))
+    place.cloned().ok_or_else(|| refused(format!("no base takes notes yet, and 'kb add --notes' makes one:\n{commands}")))
 }
 
 /// Keeps one thought as one page.
