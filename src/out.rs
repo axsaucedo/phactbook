@@ -43,6 +43,12 @@ pub fn quoted(text: &str) -> String {
     safe(serde_json::Value::from(text).to_string())
 }
 
+/// A word as a shell reads it.
+pub fn shell(word: &str) -> String {
+    let safe = !word.is_empty() && word.chars().all(|c| c.is_ascii_alphanumeric() || "/._-+,@%".contains(c));
+    if safe { word.into() } else { format!("'{}'", word.replace('\'', r"'\''")) }
+}
+
 fn screen() -> Screen {
     Screen::new(&stdout())
 }
@@ -74,9 +80,9 @@ pub fn say(tone: Tone, message: &str) {
         return kept.push((tone, message.into()));
     }
     let mut s = Screen::new(&stderr());
-    for (i, line) in message.lines().enumerate() {
-        s.prose_after(if i == 0 { cell(tone, "kb: ") } else { plain("    ") }, line);
-    }
+    let (first, rest) = message.split_once('\n').unwrap_or((message, ""));
+    s.prose_after(cell(tone, "kb: "), first);
+    rest.lines().for_each(|l| s.whole(&format!("    {l}")));
     let _ = stderr().write_all(s.out.as_bytes());
 }
 
@@ -149,9 +155,11 @@ pub fn landed(l: &Landed, why: &str, as_json: bool) {
     }
     let mut s = screen();
     s.title(&[glow(&l.page), plain(if l.commit.is_some() { "is committed" } else { "has no new commit" })]);
+    let (first, command) = why.split_once('\n').unwrap_or((why, ""));
     if !why.is_empty() {
-        s.prose(Tone::Note, why);
+        s.prose(Tone::Note, first);
     }
+    command.lines().for_each(|l| s.whole(l));
     s.prose(Tone::Quiet, &place(l));
     put(&s.out);
 }

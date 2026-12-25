@@ -395,6 +395,25 @@ impl Draft {
         Ok(late.then(|| format!("somebody has written {} meanwhile. Your text is on disk", self.page)))
     }
 
+    /// The git command that commits this page as it is on disk, and nothing of others. None when there is nothing to commit, and
+    /// when somebody else has written the page meanwhile, since it would take their text out again.
+    fn way_out(&self) -> Res<Option<String>> {
+        let Some(repo) = self.base.repo.as_ref().filter(|_| self.after != self.before) else { return Ok(None) };
+        if self.late("HEAD")?.is_some() {
+            return Ok(None);
+        }
+        // Without this git reads a star or a bracket in a name as a pattern, and other pages may match it.
+        let git = format!(
+            "git -C {}{}",
+            out::shell(&self.base.root.to_string_lossy()),
+            if self.page.contains(['*', '?', '[', ':', '\\']) { " --literal-pathspecs" } else { "" }
+        );
+        let page = out::shell(&self.page);
+        let known = git::ask(&repo.top, &["--literal-pathspecs", "ls-files", "--error-unmatch", "--", &self.base.in_repo(&self.page)])?.is_some();
+        let add = if known { String::new() } else { format!("{git} add -- {page} && ") };
+        Ok(Some(format!("{add}{git} commit -m {} -- {page}", out::shell(&format!("docs: edit {}", self.page)))))
+    }
+
     pub fn has_log(&self) -> bool {
         self.base.rules.log.is_some()
     }
@@ -432,7 +451,12 @@ pub fn edit(a: &Args) -> Res<i32> {
     let mut draft = Draft::new(&a.words[0])?;
     let name = format!("{}/{}", draft.base.name, draft.page);
     draft.edit(None).map_err(|f| Fail { message: format!("{}, and nothing of {name} is committed", f.message), ..f })?;
-    let (landed, why) = draft.land(said)?;
+    let (landed, mut why) = draft.land(said)?;
+    if !why.is_empty()
+        && let Some(command) = draft.way_out()?
+    {
+        why += &format!(". This commits the page as it is on disk, and nothing else:\n{command}");
+    }
     if a.json && !why.is_empty() {
         out::say(Tone::Note, &why);
     }

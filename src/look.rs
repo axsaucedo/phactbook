@@ -293,6 +293,11 @@ impl Screen {
         self.paint(&self.fit(cells).0, None);
     }
 
+    /// A line that is never cut or broken, such as a command that somebody copies.
+    pub fn whole(&mut self, text: &str) {
+        self.paint(&[plain(text)], None);
+    }
+
     /// Prose, broken between words.
     pub fn prose(&mut self, tone: Tone, text: &str) {
         for part in if self.terminal { wrap(text, self.width) } else { vec![text.into()] } {
