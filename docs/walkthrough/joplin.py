@@ -1,8 +1,10 @@
 """A made-up Joplin profile for the walkthrough, driven by Joplin's own client.
 
-    uv run --locked python docs/walkthrough/joplin.py make      a profile with nine notes, in ./tmp/demo/joplin
-    uv run --locked python docs/walkthrough/joplin.py change    somebody edits two notes in Joplin
-    uv run --locked python docs/walkthrough/joplin.py back      a new empty profile takes the export in ./tmp/demo/back
+    joplin.py make      a profile with nine notes, in tmp/demo/joplin
+    joplin.py change    somebody edits two notes in Joplin
+    joplin.py back      a new empty profile takes the export in tmp/demo/back
+
+WALKTHROUGH.md has the whole commands, with absolute paths.
 
 It uses the wrapper of the checks, which refuses any folder outside ./tmp. It cannot open a real profile.
 """
@@ -34,7 +36,7 @@ def make():
         p.api("DELETE", f"/notes/{gone}")
         note("Lost", "Its notebook does not exist.\n", "0123456789abcdef0123456789abcdef")
         settle(p)
-    print("A made-up Joplin profile with nine notes is in tmp/demo/joplin/profile")
+    print(f"A made-up Joplin profile with nine notes is in {DEMO}/joplin/profile")
 
 
 def change():
