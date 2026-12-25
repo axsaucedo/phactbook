@@ -205,3 +205,29 @@ def test_from_nothing_to_the_first_note(box):
     sh("kb note buy milk", home, env)
     found = subprocess.run(["kb", "find", "milk", "--json"], cwd="/", env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=SLOW)
     assert [p["path"] for p in json.loads(found.stdout)] == ["buy-milk.md"]
+
+
+@pytest.mark.live
+def test_a_write_keeps_the_mode_of_the_file(box):
+    """A page and the log can be programs for git. It says so in the commit and compares the disk."""
+    sea = Sea(box)
+    names = {"tides.md": "100755", "log.md": "100755", "index.md": "100644", "currents.md": "100644"}
+    for name in ("tides.md", "log.md"):
+        (sea.at / name).chmod(0o755)
+    sea.git("commit", "-qam", "modes")
+
+    def kept():
+        modes = {n: m.split()[0] for m, n in (row.split("\t") for row in sea.git("ls-tree", "HEAD").splitlines())}
+        assert {n: modes[n] for n in names} == names, "in the commit"
+        assert {n for n in names if stat.S_IMODE((sea.at / n).stat().st_mode) & 0o100} == {"tides.md", "log.md"}, "on disk"
+        sea.intact()
+
+    for n in range(2):
+        sea.write("tides", f"# Tides {n}\n", "- [Tides](tides.md): again" if n else None, f"- Tides {n}.")
+        kept()
+    sea.json("undo", "tides")
+    kept()
+    sea.json("edit", "tides", "--log", "- By hand.", env={"EDITOR": str(program(box.root / "ed", BY_HAND))})
+    kept()
+    sea.write("currents", "# Currents\n", log="- Currents.")
+    kept()
