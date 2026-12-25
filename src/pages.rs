@@ -12,7 +12,7 @@ use std::{
     collections::{BTreeSet, HashMap},
     fs,
     path::{Component, Path, PathBuf},
-    rc::Rc,
+    sync::Arc,
 };
 use unicode_normalization::UnicodeNormalization;
 
@@ -126,6 +126,8 @@ pub struct Page {
     pub blocks: Vec<Block>,
     joplin_id: Option<String>,
     pub front: String,
+    /// A date of the front matter, for the order of a list and to be shown.
+    pub updated: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -297,7 +299,8 @@ impl Page {
         let heading = Some(one_line(&heading)).filter(|h| !h.is_empty());
         let name = path.rsplit('/').next().unwrap_or(path);
         let title = field(&front, "title").or(heading).unwrap_or_else(|| name.strip_suffix(".md").unwrap_or(name).to_string());
-        Page { path: path.into(), title, raw, unread: None, links, blocks: b.all, joplin_id: field(&front, "joplin_id"), front }
+        let updated = field(&front, "updated").filter(|d| d.starts_with(|c: char| c.is_ascii_digit()));
+        Page { path: path.into(), title, raw, unread: None, links, blocks: b.all, joplin_id: field(&front, "joplin_id"), updated, front }
     }
 
     pub fn row(&self, base: &Base) -> Row {
@@ -375,7 +378,7 @@ impl Base {
     }
 
     /// The names in a folder, and whether each is a folder. The disk's own "does it exist" would say yes to the wrong case.
-    fn names(&self, dir: &Path) -> Rc<HashMap<String, bool>> {
+    fn names(&self, dir: &Path) -> Arc<HashMap<String, bool>> {
         if let Some(known) = self.folders.borrow().get(dir) {
             return known.clone();
         }
@@ -386,7 +389,7 @@ impl Base {
         if let Some(Component::Normal(next)) = imagined.as_ref().and_then(|p| p.strip_prefix(dir).ok()?.components().next()) {
             names.entry(next.to_string_lossy().into()).or_insert(imagined != Some(dir.join(next)));
         }
-        let names = Rc::new(names);
+        let names = Arc::new(names);
         self.folders.borrow_mut().insert(dir.into(), names.clone());
         names
     }

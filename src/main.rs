@@ -1,6 +1,7 @@
 //! kb: knowledge bases of Markdown pages, for a person and for agents.
 mod add;
 mod base;
+mod browse;
 mod change;
 mod check;
 mod export;
@@ -11,6 +12,7 @@ mod log;
 mod look;
 mod out;
 mod pages;
+mod render;
 mod write;
 
 use base::{Config, World};
@@ -65,7 +67,7 @@ pub const COMMANDS: &[Command] = &[
         help: "register a folder, or propose rules for one that has no kb.toml",
         options: &[
             ("--accept", "", "take the proposed rules and keep them in the config"),
-            ("--own", "", "with --accept: write them as kb.toml into the folder and commit it"),
+            ("--own", "", "with --accept: commit them as kb.toml in the folder"),
             ("--name", "NAME", "the name of the base, else that of its folder"),
             ("--notes", "", "make it the base that 'kb note' writes to"),
         ],
@@ -98,6 +100,10 @@ pub const COMMANDS: &[Command] = &[
             ("--base", "BASE", "search one base and not all, also -b"),
         ],
         json: "a list of `page`, `base`, `path`, `title`, `archived`, `matches` (`line`, `text`: the first line for each word)" },
+    Command { name: "open", args: "[PAGE]", words: (0, 1), run: open,
+        help: "the browser, for a person",
+        options: &[],
+        json: "none" },
     Command { name: "write", args: "PAGE", words: (1, 1), run: change::write,
         help: "add or change a page in one commit, with its text from standard input",
         options: &[
@@ -130,16 +136,16 @@ pub const COMMANDS: &[Command] = &[
         ],
         json: "as `kb write`" },
     Command { name: "import", args: "PROFILE BASE", words: (2, 2), run: joplin::import,
-        help: "take the notes of a Joplin profile, a folder with database.sqlite, as pages. It can be repeated",
+        help: "take notes from a Joplin profile, a folder with database.sqlite. Repeatable",
         options: &[
-            ("--allow-remote", "", "also into a repository that can be pushed"),
+            ("--allow-remote", "", "also into a repository with a remote"),
             ("--with-exported", "", "also notes that kb exported"),
         ],
         json: "`commit` (or null), `counts`, `reports` (`page` or null, `message`)" },
     Command { name: "export", args: "BASE FOLDER", words: (2, 2), run: export::export,
         help: "write a new folder that Joplin can import",
         options: &[
-            ("--changed", "", "only pages that are new or changed since the import"),
+            ("--changed", "", "only pages new or changed since the import"),
         ],
         json: "`folder` (or null), `counts`, `reports`" },
     Command { name: "skill", args: "", words: (0, 0), run: skill,
@@ -209,8 +215,9 @@ fn run() -> Res<i32> {
     match chosen {
         Some(c) if wants_help => out::help(Some(c), args.json),
         None if wants_help => out::help(None, args.json),
-        // An agent must not hang in a full-screen program, and the browser is not built yet.
         None if args.json => return Err(wrong("name a command. 'kb help' lists them")),
+        None if browse::terminals() => return browse::open(None),
+        // An agent must not hang in a full-screen program.
         None => {
             out::help(None, false);
             return Ok(2);
@@ -229,6 +236,13 @@ fn main() {
         f.code
     });
     std::process::exit(code);
+}
+
+fn open(a: &Args) -> Res<i32> {
+    if a.json {
+        return Err(wrong("the browser prints no JSON. 'kb show PAGE --json' does"));
+    }
+    browse::open(a.words.first().map(String::as_str))
 }
 
 fn help(a: &Args) -> Res<i32> {
