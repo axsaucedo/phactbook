@@ -138,3 +138,27 @@ def test_two_bases_with_the_name_of_one_folder(box, sit):
     box.kb("add", three, "--name", "research-2")
     assert box.json("show", "x", cwd=two)["page"] == "research-3/x.md", "and so on"
     assert box.json("show", "research-2/x", cwd=two)["text"] == "# Page of three\n"
+
+
+@pytest.mark.live
+@pytest.mark.parametrize("layout", ["top", "below", "worktree"])
+def test_the_way_out_of_an_edit_without_a_log_line(box, layout):
+    """The message holds a git command. It commits this page and nothing of others, and then kb writes the page again."""
+    page = "low tide's.md"  # A shell reads this name wrongly unless it is quoted.
+    sea = Sea(box, layout, files={**FILES, page: "# Low tide\n"})
+    sea.others()
+    env = {"EDITOR": str(program(box.root / "ed", BY_HAND))}
+    for name, log, cwd in ((page, [], sea.at), (page, ["--log", "- x"], sea.at), ("tides.md", [], sea.top)):
+        start = sea.head()
+        said = box.kb("edit", f"sea/{name}", *log, env=env, cwd=cwd)
+        assert "not committed" in said and sea.head() == start
+        way = commands(said, "git")
+        if (name, log) == (page, []):
+            continue  # Without the way out taken, the next edit is refused for its own reason, and names the way too.
+        sh(way, cwd, box.env)
+        assert sea.git("rev-parse", "HEAD~").strip() == start and sea.changed() == {name}, "one commit with this page alone"
+        assert sea.held(name) == (sea.at / name).read_bytes()
+        sea.intact()
+        got = sea.write(name, "# Again\n", log="- Again.")
+        assert got["commit"] == sea.head() and sea.held(name) == b"# Again\n"
+        sea.intact()
