@@ -626,6 +626,34 @@ def test_what_an_export_refuses_and_leaves_out(kb, tmp_path):
     assert sorted(f.suffix for f in (kb.folder / "out").iterdir()) == [".md", ".md", ".txt", ".txt"]
 
 
+def marked(i, head, text="x\n"):
+    return f"---\n{head}joplin_id: {i:032x}\njoplin_seen: 0123456789abcdef\n---\n{text}"
+
+
+@rule
+def test_the_export_says_which_keys_it_cannot_read(kb, tmp_path):
+    files = {"work-play/list.md": marked(1, 'title: "List"\nauthor:\n  - Ann\nsource:\n- https://example.invalid/a\nnotebook:\n  - Work & Play!\n'),
+             "work-play/fold.md": marked(2, "title: >-\n  Folded\n  title\ndue: soon\n"),
+             "work-play/none.md": marked(3, "created: 2021-02-03 # about\n", "# A heading\n"),
+             "work-play/todo.md": marked(4, 'title: "To do"\ntodo: True\ndue: "2021-02-03"\nmarkup: \'2\'\nauthor: \'It\'\'s "x"\'\n'),
+             "work-play/yes.md": marked(5, 'title: "Yes"\ntodo: yes\nmarkup: html\nauthor: |\n  Ann\n  Bob\nupdated:\n  - 2021-02-03\n'),
+             "work-play/kept.md": marked(6, 'title: "Kept"\nnotebook: ["Work & Play!"]\nauthor: ""\n'),
+             "own.md": "---\ntitle: >-\n  Our\n  own\nauthor: [Ann, Bob]\n---\nx\n"}
+    kb("add", kb.base("w", files), "--accept")
+    said = kb.json("export", "w", tmp_path / "out")
+    told = {r["page"]: re.findall(r"\b(?:title|created|updated|todo|due|done|author|source|markup|notebook)\b", r["message"].split(". ")[0]) for r in said["reports"]}
+    assert told == {"w/work-play/list.md": ["author", "source", "notebook"], "w/work-play/fold.md": ["title", "due"], "w/own.md": ["author"],
+                    "w/work-play/yes.md": ["updated", "todo", "author", "markup"]}
+    raw = parse_raw(tmp_path / "out")
+    by = {n["title"]: n for n in raw["note"].values()}
+    shown = {r["path"]: r["title"] for r in kb.json("pages", "w")}
+    assert set(by) == {"List", "Folded title", "A heading", "To do", "Yes", "Kept", "Our own"} == set(shown.values())
+    assert {t: notebook(raw, n["parent_id"])[1:] for t, n in by.items()} == {**dict.fromkeys(by, ["Work & Play!"]), "Our own": []}
+    todo = by["To do"]
+    assert (todo["is_todo"], todo["todo_due"], todo["markup_language"], todo["author"]) == ("1", str(1612310400000), "2", 'It\'s "x"')
+    assert by["A heading"]["created_time"] == "2021-02-03T00:00:00.000Z"
+
+
 @rule
 def test_our_own_page_lies_in_the_notebook_of_the_imported_pages_beside_it(kb, tmp_path):
     def imported(*names):

@@ -2,9 +2,9 @@
 use crate::{
     Args, Res,
     base::{Base, World, expand},
-    joplin::{Report, Sheet, hex, millis, time},
+    joplin::{Report, Sheet, hex, time},
     out,
-    pages::{Link, field, options, slug},
+    pages::{Link, options, slug},
     refused, wrong,
 };
 use pulldown_cmark::{Event, LinkType, Parser, Tag};
@@ -173,7 +173,14 @@ pub fn export(a: &Args) -> Res<i32> {
         let raw = String::from_utf8_lossy(&page.raw);
         let body = sheet.as_ref().map_or(raw.clone(), |s| String::from_utf8_lossy(&s.body));
         let theirs = sheet.as_ref().filter(|s| !s.own());
-        let title = theirs.map_or(page.title.clone(), |s| s.text("title"));
+        // The exact title may have line breaks. The other one is what kb pages shows.
+        let title = theirs.and_then(|s| s.exact("title")).unwrap_or(page.title.clone());
+        // Our own title is always that one, so nothing of it is lost.
+        let unread: Vec<&str> = sheet.iter().flat_map(|s| s.unread()).filter(|k| *k != "title" || theirs.is_some()).collect();
+        if !unread.is_empty() {
+            let title = if unread[0] == "title" { ". The title is the one that 'kb pages' shows" } else { "" };
+            report(&page.path, format!("has keys that kb cannot read, and the note goes without them: {}{title}", unread.join(", ")));
+        }
         let get = |name: &str| sheet.as_ref().and_then(|s| s.get(name)).unwrap_or_default();
         let (body, outside, wiki) = relink(&base, &page.path, &body, get("markup") == "2", &ids);
         wikis += wiki as usize;
@@ -191,19 +198,14 @@ pub fn export(a: &Args) -> Res<i32> {
         let mut path = vec![root.clone()];
         let folder = below(&page.path);
         let named = sheet.as_ref().and_then(|s| notebooks(&page.path, s));
-        let named = named.or_else(|| beside.get(folder).filter(|_| theirs.is_none()).cloned().flatten());
+        // One that only cannot be read must not make a second notebook beside that of its neighbours.
+        let unnamed = theirs.is_none_or(|s| s.notebook().is_none());
+        let named = named.or_else(|| beside.get(folder).filter(|_| unnamed).cloned().flatten());
         path.extend(named.unwrap_or_else(|| folder.split('/').filter(|f| !f.is_empty()).map(String::from).collect()));
         for n in 1..=path.len() {
             books.insert(path[..n].to_vec());
         }
-        let mut when = |name: &str| {
-            let text = sheet.as_ref().and_then(|_| field(&page.front, name))?;
-            let ms = millis(&text);
-            if ms.is_none() {
-                report(&page.path, format!("has a time in {name} that cannot be read, so the note gets none, or that of the export"));
-            }
-            ms
-        };
+        let when = |name: &str| sheet.as_ref().and_then(|s| s.time(name));
         let (created, updated) = (when("created").unwrap_or(now), when("updated").unwrap_or(now));
         let mut props = vec![("id", ids[&page.path].clone()), ("parent_id", id(&format!("notebook {path:?}")))];
         props.extend([("created_time", time(created)), ("updated_time", time(updated))]);

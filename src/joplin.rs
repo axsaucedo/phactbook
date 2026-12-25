@@ -34,7 +34,7 @@ pub fn time(ms: i64) -> String {
 }
 
 /// The way back. A person may leave out the end of a time, or the whole time of a day.
-pub fn millis(text: &str) -> Option<i64> {
+fn millis(text: &str) -> Option<i64> {
     const FORM: &str = r"^(-?\d{4,6})-(\d\d)-(\d\d)(?:[T ](\d\d):(\d\d)(?::(\d\d)(?:\.(\d{3}))?)?)?Z?$";
     static TIME: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(FORM).expect("a fixed pattern"));
     let found = TIME.captures(text)?;
@@ -52,6 +52,26 @@ pub fn millis(text: &str) -> Option<i64> {
 
 fn list(names: &[String]) -> String {
     format!("[{}]", names.iter().map(|n| out::quoted(n)).collect::<Vec<_>>().join(", "))
+}
+
+/// A value without its comment and without quotes around it.
+fn bare(value: &str) -> &str {
+    let value = value.split(" #").next().unwrap_or_default().trim_end();
+    let inner = |q: char| value.strip_prefix(q)?.strip_suffix(q);
+    inner('"').or(inner('\'')).unwrap_or(value)
+}
+
+/// The text of a value on one line, or None for a form that kb does not write, such as a list or a folded text.
+fn plain(value: &str) -> Option<String> {
+    match value.chars().next() {
+        Some('"') => serde_json::from_str(value).ok(),
+        Some('\'') => {
+            let text = value[1..].strip_suffix('\'')?;
+            (!text.replace("''", "").contains('\'')).then(|| text.replace("''", "'"))
+        }
+        Some('[' | '{' | '|' | '>' | '&' | '*' | '!' | '#' | '%' | '@' | '`') => None,
+        _ => Some(value.into()),
+    }
 }
 
 /// A page that came from Joplin: its front matter as the import writes it, the lines that a person added, and the body.
@@ -73,15 +93,31 @@ impl Sheet {
     fn set(&mut self, name: &str, value: impl ToString) {
         self.fields.insert(key(name), value.to_string());
     }
-    /// One of the texts, as it was in Joplin.
+    /// One of the texts, as it was in Joplin. None when it is not there, or not written as kb writes it.
+    pub fn exact(&self, name: &str) -> Option<String> {
+        serde_json::from_str(self.get(name)?).ok()
+    }
     pub fn text(&self, name: &str) -> String {
-        self.get(name).and_then(|v| serde_json::from_str(v).ok()).unwrap_or_default()
+        self.exact(name).unwrap_or_default()
     }
     pub fn time(&self, name: &str) -> Option<i64> {
         millis(self.get(name)?)
     }
     pub fn notebook(&self) -> Option<Vec<String>> {
         serde_json::from_str(self.get("notebook")?).ok()
+    }
+
+    /// The keys whose value kb cannot read, since it reads only what it writes and not all of YAML.
+    pub fn unread(&self) -> Vec<&'static str> {
+        let read = |name: &str, v: &str| match name {
+            "title" | "author" | "source" => self.exact(name).is_some(),
+            "notebook" => self.notebook().is_some(),
+            "created" | "updated" | "due" | "done" => v.is_empty() || millis(v).is_some(),
+            "todo" => ["", "true", "false"].contains(&&v.to_lowercase()[..]),
+            "markup" => ["", "1", "2"].contains(&v),
+            _ => true,
+        };
+        self.fields.iter().filter(|(i, v)| !read(KEYS[**i], v)).map(|(i, _)| KEYS[*i]).collect()
     }
 
     /// Reads a page, or gives None when it has no mark of Joplin.
@@ -114,10 +150,14 @@ impl Sheet {
             match (known, last.and_then(|i| sheet.fields.get_mut(&i))) {
                 (Some((i, v)), _) => {
                     let value = match KEYS[i] {
+                        // An empty title in Joplin has its quotes, so this one is only missing.
+                        "title" if v.is_empty() => v.into(),
                         // A person may write a title by hand, without quotes. That is no change.
-                        "title" | "author" | "source" => out::quoted(&serde_json::from_str(v).unwrap_or_else(|_| v.trim_matches('\'').to_string())),
+                        "title" | "author" | "source" => plain(v).map_or(v.into(), |t| out::quoted(&t)),
                         "notebook" => serde_json::from_str(v).map_or(v.into(), |names: Vec<String>| list(&names)),
-                        _ => v.into(),
+                        "joplin_id" | "joplin_version_of" | "joplin_seen" => v.into(),
+                        "todo" if bare(v).eq_ignore_ascii_case("true") => "true".into(),
+                        _ => bare(v).into(),
                     };
                     sheet.fields.insert(i, value);
                     last = Some(i);
