@@ -25,13 +25,15 @@ You need Rust, git, [uv](https://docs.astral.sh/uv/), `jq` and `rg`. Steps 15 to
 ```sh
 git clone git@github.com:axsaucedo/knowledge-base.git kb-trial
 cd kb-trial
-make setup                        # 1 second here; longer if the packages have to be downloaded
-make build                        # 1 minute 20 seconds
-sh docs/walkthrough/demo.sh       # 1 second: a made-up harbour in ./tmp/demo
-. tmp/demo/env                    # this shell now finds kb, and settings of its own
+make setup
+make build
+sh docs/walkthrough/demo.sh
+. tmp/demo/env
 ```
 
-The last line matters. It points `kb` at settings in `./tmp/demo`, so nothing here touches your own. Stay in this folder and in this shell for the whole tour. To start over, run `demo.sh` again.
+`make setup` takes a second here, and longer if the packages have to be downloaded. `make build` takes about 1 minute 20 seconds. `demo.sh` takes a second and makes a small harbour in `./tmp/demo`, with invented pages.
+
+The last line matters: from then on this shell finds `kb`. It also points `kb` at settings in `./tmp/demo`, so nothing here touches your own. Stay in this folder and in this shell for the whole tour. To start over, run `demo.sh` again.
 
 ## Feature tour
 
