@@ -1,4 +1,5 @@
 """Bases, pages and one page: what is listed, how it is named, and which checkout is meant."""
+import json
 import os
 import pty
 import re
@@ -99,6 +100,14 @@ def test_a_folder_that_its_repository_ignores_is_read_from_disk(kb):
 def test_the_title(kb, text, title):
     kb("add", kb.base("b", {"file name.md": text}, rules=""))
     assert kb.json("pages")[0]["title"] == title
+
+
+def test_a_title_in_a_list_stands_on_one_line_and_the_page_keeps_it(kb):
+    title = f"a{chr(0x85)}b{chr(0x2028)}c {chr(0x2029)} d\te{chr(0xA0)}f"
+    kb("add", kb.base("b", {"a.md": f"---\ntitle: {json.dumps(title)}\n---\nmoon\n"}, rules=""))
+    one = "a b c d e f"
+    assert [kb.json(*call)[0]["title"] for call in (["pages"], ["find", "moon"])] == [one, one] and len(kb("pages").out.splitlines()) == 1
+    assert kb.json("show", "b/a")["title"] == title and kb("show", "b/a").out.split("\n")[0].endswith(one)
 
 
 def test_archived_pages_are_marked_and_left_out_of_the_text(kb):

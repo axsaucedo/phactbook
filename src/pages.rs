@@ -171,7 +171,8 @@ fn line_at(raw: &[u8], number: usize) -> String {
     String::from_utf8_lossy(line.strip_suffix(b"\r").unwrap_or(line)).into_owned()
 }
 
-fn one_line(text: &str) -> String {
+/// Unicode counts more than a line feed as white space, and some of it breaks a line on a terminal.
+pub fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
@@ -301,7 +302,7 @@ impl Page {
 
     pub fn row(&self, base: &Base) -> Row {
         let page = format!("{}/{}", base.name, self.path);
-        Row { page, base: base.name.clone(), path: self.path.clone(), title: self.title.clone(), archived: self.path.starts_with("archive/") }
+        Row { page, base: base.name.clone(), path: self.path.clone(), title: one_line(&self.title), archived: self.path.starts_with("archive/") }
     }
 }
 
@@ -518,5 +519,6 @@ pub fn show(base: &Base, path: &str) -> Res<Shown> {
         }
     }
     backlinks.dedup();
-    Ok(Shown { text: text(&page.raw), version, links: page.links.iter().map(link).collect(), backlinks, row: page.row(base) })
+    let row = Row { title: page.title.clone(), ..page.row(base) };
+    Ok(Shown { text: text(&page.raw), version, links: page.links.iter().map(link).collect(), backlinks, row })
 }

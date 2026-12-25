@@ -8,7 +8,7 @@ use crate::{
     find::Found,
     joplin::Report,
     look::{Cell, Screen, Tone, cell, glow, markdown, plain, quiet},
-    pages::{Row, Shown},
+    pages::{Row, Shown, one_line},
     write::Landed,
 };
 use regex::RegexBuilder;
@@ -352,7 +352,7 @@ pub fn show(p: &Shown, as_json: bool) {
         return json(p);
     }
     let mut s = screen();
-    s.title(&[glow(&p.row.page), plain(&p.row.title)]);
+    s.title(&[glow(&p.row.page), plain(one_line(&p.row.title))]);
     s.line(&[quiet(format!("version {}", p.version))]);
     s.text(&p.text, markdown());
     if !p.links.is_empty() {
