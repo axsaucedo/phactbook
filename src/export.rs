@@ -105,15 +105,16 @@ fn relink(base: &Base, page: &str, text: &str, html: bool, ids: &HashMap<String,
     (out, outside, wiki)
 }
 
-/// The notebooks of a page: those of its front matter if it still lies in their folder, else those that its folders name.
-fn notebooks(page: &str, sheet: Option<&Sheet>) -> Vec<String> {
+/// The folder of a page without archive/, which is no notebook.
+fn below(page: &str) -> &str {
     let folder = page.rsplit_once('/').map_or("", |(f, _)| f);
-    let below = if folder == "archive" { "" } else { folder.strip_prefix("archive/").unwrap_or(folder) };
-    let named = sheet.and_then(Sheet::notebook).filter(|names| {
-        let path = names.iter().map(|n| slug(n)).collect::<Vec<_>>().join("/");
-        path == folder || path == below
-    });
-    named.unwrap_or_else(|| below.split('/').filter(|f| !f.is_empty()).map(String::from).collect())
+    if folder == "archive" { "" } else { folder.strip_prefix("archive/").unwrap_or(folder) }
+}
+
+/// The notebooks of the front matter, if the page still lies in their folder.
+fn notebooks(page: &str, sheet: &Sheet) -> Option<Vec<String>> {
+    let path = |names: &Vec<String>| names.iter().map(|n| slug(n)).collect::<Vec<_>>().join("/");
+    sheet.notebook().filter(|names| path(names) == below(page) || page.rsplit_once('/').is_some_and(|(f, _)| f == path(names)))
 }
 
 /// The new folder, as a full path. Its text goes between quotes into the lines that Joplin reads.
@@ -123,7 +124,9 @@ fn target_folder(word: &str, base: &Base) -> Res<PathBuf> {
     let parent = parent.canonicalize().map_err(|e| wrong(format!("{}: {e}", parent.display())))?;
     let path = parent.join(name);
     if path.to_string_lossy().contains(['"', '\\', '\n', '\r']) {
-        return Err(refused("the path of the folder has a double quote mark, a backslash or a line break, which Joplin would read as something else"));
+        return Err(refused(
+            "the path of the folder has a double quote mark, a backslash or a line break, which Joplin would read as something else",
+        ));
     }
     if path.starts_with(&base.root) {
         return Err(refused(format!("{} lies in the base itself", path.display())));
@@ -145,8 +148,14 @@ pub fn export(a: &Args) -> Res<i32> {
     let mut report = |page: &str, message: String| reports.push(Report { page: Some(format!("{}/{page}", base.name)), message });
 
     let mut chosen = vec![];
+    // The notebooks of the imported pages in a folder, or None when they do not agree on one.
+    let mut beside: HashMap<String, Option<Vec<String>>> = HashMap::new();
     for page in base.read_all() {
         let sheet = Sheet::parse(&page.raw);
+        if let Some(names) = sheet.as_ref().and_then(|s| notebooks(&page.path, s)) {
+            let known = beside.entry(below(&page.path).into()).or_insert(Some(names.clone()));
+            known.take_if(|k| *k != names);
+        }
         if sheet.as_ref().is_some_and(|s| s.get("joplin_id").is_none()) {
             *counts.entry("versions").or_default() += 1;
         } else if a.has("--changed") && sheet.as_ref().is_some_and(|s| s.get("joplin_seen") == Some(&s.seen())) {
@@ -180,7 +189,9 @@ pub fn export(a: &Args) -> Res<i32> {
         }
 
         let mut path = vec![root.clone()];
-        path.extend(notebooks(&page.path, sheet.as_ref()));
+        let folder = below(&page.path);
+        let named = sheet.as_ref().map_or_else(|| beside.get(folder).cloned().flatten(), |s| notebooks(&page.path, s));
+        path.extend(named.unwrap_or_else(|| folder.split('/').filter(|f| !f.is_empty()).map(String::from).collect()));
         for n in 1..=path.len() {
             books.insert(path[..n].to_vec());
         }

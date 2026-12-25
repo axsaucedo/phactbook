@@ -552,7 +552,7 @@ def test_the_way_back_into_an_empty_profile_and_one_in_use(running, tmp_path):
     ours = by_title["Our own"]["body"]
     assert ours.startswith(f"# Our own\n\n[t](:/{new}#part) [u](<:/{new}> \"x\") [r][d] `[t](a-b-c/target.md)` [out](../../x.md)\n\n[d]: :/{new}\n"), ours
     assert by_title["Top"]["body"] == "---\ntitle: Top\ntags: [x]\n---\ntext\n" and notebook(raw, by_title["Top"]["parent_id"]) == [top]
-    assert notebook(raw, by_title["old"]["parent_id"]) == [top, "way-back"]
+    assert notebook(raw, by_title["old"]["parent_id"]) == [top, "Way back"]  # as the imported pages beside it
 
     # Into the profile they came from, only what is new or changed. The next import leaves the copies out, unless it is told.
     said = kb.json("export", "notes", some, "--changed")
@@ -582,6 +582,21 @@ def test_what_an_export_refuses_and_leaves_out(kb, tmp_path):
     said = kb.json("export", "w", "out")
     assert (said["counts"]["notes"], said["counts"]["versions"]) == (1, 1) and [r["page"] for r in said["reports"]] == ["w/bad.md"]
     assert sorted(f.suffix for f in (kb.folder / "out").iterdir()) == [".md", ".md", ".txt", ".txt"]
+
+
+@rule
+def test_our_own_page_lies_in_the_notebook_of_the_imported_pages_beside_it(kb, tmp_path):
+    def imported(*names):
+        return f'---\ntitle: "T"\nnotebook: {json.dumps(names)}\njoplin_id: {len("".join(names)):032x}\n---\nx\n'
+    files = {"home/a.md": imported("Home"), "home/ours.md": "# In home\n", "archive/home/old.md": "# Old\n", "home/sub/deep.md": "# Deep\n", "top.md": "# Top\n",
+             "twin/a.md": imported("Twin"), "twin/b.md": imported("twin!"), "twin/ours.md": "# In twin\n",
+             "moved/a.md": imported("Else where"), "moved/ours.md": "# In moved\n"}
+    kb("add", kb.base("w", files), "--accept")
+    kb("export", "w", tmp_path / "out")
+    raw = parse_raw(tmp_path / "out")
+    at = {n["title"]: notebook(raw, n["parent_id"])[1:] for n in raw["note"].values()}
+    del at["T"]
+    assert at == {"In home": ["Home"], "Old": ["Home"], "Deep": ["home", "sub"], "Top": [], "In twin": ["twin"], "In moved": ["moved"]}
 
 
 @rule
