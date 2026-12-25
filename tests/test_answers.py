@@ -131,6 +131,25 @@ def test_an_empty_answer_at_a_terminal_leaves_standard_output_empty(kb, call):
     assert b"no " in r.stderr
 
 
+COMMANDS = "add|remove|bases|pages|show|find|links|check|write|edit|undo|note|history|diff|open|import|export|skill"
+
+
+@pytest.mark.rule
+def test_a_command_in_a_message_stands_alone_or_in_quotes(kb):
+    """Else a person copies the wrong words. A line of a message may be a command as a whole."""
+    kb("add", kb.base("read", {"a.md": "x\n"}), "--accept")
+    own = kb.base("own", {"a.md": "x\n", "log.md": "- x\n"}, rules='log = "log.md"\n')
+    calls = [["note", "x"], ["show", "nowhere/a.md"], ["pages", "nowhere"], ["write", "own/a.md"], ["write", "own/a.md", "--read", "x"], 
+             ["import", "x", "own"], ["undo", "read/a.md"], [], ["note", "x"]]
+    said = kb("bases").err + kb("add", own).err
+    for call in calls:
+        said += kb(*call, code=None).err
+        kb("add", own, "--notes", code=None) if call == [] else None
+    named = re.findall(rf"^(.*?)\bkb ({COMMANDS})\b", said, re.M)
+    assert len(named) >= 6
+    assert [m for m in named if m[0].strip() and not m[0].endswith("'")] == [], said
+
+
 MARKS = [chr(n) for n in (*range(0x202A, 0x202F), *range(0x2066, 0x206A))]
 
 

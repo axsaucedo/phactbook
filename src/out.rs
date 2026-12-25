@@ -53,7 +53,7 @@ fn screen() -> Screen {
     Screen::new(&stdout())
 }
 
-fn many(n: usize, what: &str) -> String {
+pub fn many(n: usize, what: &str) -> String {
     format!("{n} {what}{}", if n == 1 { "" } else { "s" })
 }
 
@@ -189,11 +189,26 @@ type Counts = BTreeMap<&'static str, usize>;
 
 fn reports(s: &mut Screen, all: &[Report], none: &str) {
     s.prose(Tone::Quiet, &if all.is_empty() { none.to_string() } else { format!("For you to look at: {}", all.len()) });
-    let row = |r: &Report| vec![cell(Tone::Note, "▲"), glow(r.page.as_deref().unwrap_or("all")).path(), plain(&r.message)];
-    s.table(&all.iter().map(row).collect::<Vec<_>>(), 2, true);
+    let mut causes: Vec<(&str, &str, Vec<&str>)> = vec![];
+    for r in all {
+        // A note goes by its id, which stands in front of its cause.
+        let id = r.note.as_deref();
+        let (about, cause) =
+            (id.or(r.page.as_deref()).unwrap_or("all"), id.and_then(|i| r.message.split_once(i)).map_or(&r.message[..], |m| m.1.trim()));
+        match causes.iter_mut().find(|(c, ..)| *c == cause) {
+            Some((.., more)) => more.push(about),
+            None => causes.push((cause, if id.is_some() { "note" } else { "page" }, vec![about])),
+        }
+    }
+    let row = |about: &str, message: &str| vec![cell(Tone::Note, "▲"), glow(about).path(), plain(message)];
+    let rows = causes.iter().flat_map(|(cause, what, about)| match &about[..] {
+        [a, b, c, _, ..] => vec![row(&many(about.len(), what), &format!("{cause}. The first: {a}, {b}, {c}. --json has them all"))],
+        few => few.iter().map(|a| row(a, cause)).collect(),
+    });
+    s.table(&rows.collect::<Vec<_>>(), 2, true);
 }
 
-pub fn import(l: &Landed, counts: &mut Counts, all: &[Report], as_json: bool) {
+pub fn import(base: &str, l: &Landed, counts: &mut Counts, all: &[Report], as_json: bool) {
     for (key, _) in NOTES.iter().chain(&[("coordinates", "")]) {
         counts.entry(key).or_default();
     }
@@ -206,13 +221,24 @@ pub fn import(l: &Landed, counts: &mut Counts, all: &[Report], as_json: bool) {
     let mut rows: Vec<_> = NOTES.iter().filter(|(key, _)| n(key) > 0).map(|(key, what)| row(n(key), what)).collect();
     rows.push(row(n("notes"), "in all"));
     s.table(&rows, 0, true);
+    if n("deleted") > 0 {
+        s.prose(Tone::Plain, "To get back what was deleted here, revert the commit that removed it. This lists these commits with their pages:");
+        s.whole(&format!("git -C {} -c core.quotePath=false log --diff-filter=D --oneline --name-only", shell(&l.folder.to_string_lossy())));
+    }
     if n("compared") > 0 {
         s.prose(Tone::Plain, &format!("Compared with Joplin after writing: {}, and each says what its note says.", many(n("compared"), "page")));
     }
-    let left = [("attachments", "attachment"), ("tags", "tag on notes"), ("coordinates", "place of a note")];
+    let left =
+        [("attachments", "attachment"), ("tags", "tag on notes"), ("coordinates", "place of a note"), ("empty_notebooks", "notebook without notes")];
     let left: Vec<String> = left.iter().filter(|(key, _)| n(key) > 0).map(|(key, what)| format!("{} x {what}", n(key))).collect();
     if !left.is_empty() {
         s.prose(Tone::Plain, &format!("Not taken over, since pages have no place for them: {}.", left.join(", ")));
+    }
+    if n("notes") > 0 {
+        s.prose(Tone::Plain, "The order of notes that you made by hand stays in Joplin.");
+    }
+    if n("attachments") > 0 {
+        s.prose(Tone::Plain, &format!("Links to attachments lead nowhere here. 'kb check {}' lists them.", shell(base)));
     }
     reports(&mut s, all, "Nothing needs you.");
     s.prose(Tone::Quiet, &place(l));

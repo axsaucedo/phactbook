@@ -141,7 +141,7 @@ pub const COMMANDS: &[Command] = &[
             ("--allow-remote", "", "also into a repository with a remote"),
             ("--with-exported", "", "also notes that kb exported"),
         ],
-        json: "`commit` (or null), `counts`, `reports` (`page` or null, `message`)" },
+        json: "`commit` (or null), `counts`, `reports` (`page` or null, `message`, `note`)" },
     Command { name: "export", args: "BASE FOLDER", words: (2, 2), run: export::export,
         help: "write a new folder that Joplin can import",
         options: &[

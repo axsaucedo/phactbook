@@ -443,7 +443,7 @@ impl Store {
             let (path, new) = (self.disk(&e.path), read(&self.kb.join("out").join(&e.path))?);
             let now = read(&path)?;
             if now != new && (mark(&now) != seen || !self.replace(&path, &now, new.as_deref(), "page half written")?) {
-                left(&format!("{} on disk", e.path));
+                left(&if j.name.ends_with(PRIVATE) { "a page of the import".into() } else { format!("{} on disk", e.path) });
             }
         }
         point("page written");
@@ -573,6 +573,9 @@ impl Store {
 fn beside(path: &Path) -> PathBuf {
     path.with_file_name(format!(".{}.kb-tmp", path.file_name().unwrap_or_default().to_string_lossy()))
 }
+
+/// Ends the name of a write whose pages have the titles of notes as their names, so that no message has them.
+pub const PRIVATE: &str = "(the import from Joplin)";
 
 /// How git writes that there is no file.
 fn gone(id: &str) -> bool {

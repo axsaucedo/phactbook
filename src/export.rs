@@ -2,9 +2,9 @@
 use crate::{
     Args, Res,
     base::{Base, World, expand},
-    joplin::{Report, Sheet, hex, millis, time},
+    joplin::{Report, Sheet, hex, time},
     out,
-    pages::{Link, field, options, slug},
+    pages::{Link, options, slug},
     refused, wrong,
 };
 use pulldown_cmark::{Event, LinkType, Parser, Tag};
@@ -19,6 +19,17 @@ use std::{
 };
 
 static JOPLIN_LINK: LazyLock<Regex> = LazyLock::new(|| Regex::new(":/([0-9a-f]{32})").expect("a fixed pattern"));
+
+static HTML_LINK: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"(?i)\b(?:href|src)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))"#).expect("a fixed pattern"));
+
+/// How many links in HTML are relative, which Joplin does not follow.
+fn relative(html: &str) -> usize {
+    let targets = HTML_LINK.captures_iter(html).filter_map(|c| c.iter().skip(1).flatten().next().map(|m| m.as_str().trim()));
+    // What has a colon before any slash has a scheme, or is a note of Joplin.
+    let away = |t: &str| t.is_empty() || t.starts_with('#') || t.starts_with("//") || t.split_once(':').is_some_and(|(s, _)| !s.contains('/'));
+    targets.filter(|t| !away(t)).count()
+}
 
 /// An id of our own for a page. It is not its joplin_id, because the import also replaces an id that a text holds as plain text.
 fn id(what: &str) -> String {
@@ -53,9 +64,10 @@ fn target(text: &str, mark: &str, target: &str) -> Option<Range<usize>> {
     })
 }
 
-/// The text with its links led to the exported notes, the links that lead out of the export, and whether it has wikilinks.
-fn relink(base: &Base, page: &str, text: &str, html: bool, ids: &HashMap<String, String>) -> (String, Vec<String>, bool) {
-    let (mut found, mut outside, mut wiki) = (vec![], vec![], false);
+/// The text with its links led to the exported notes, the links that lead out of the export, whether it has wikilinks, and how many
+/// links in HTML are relative.
+fn relink(base: &Base, page: &str, text: &str, html: bool, ids: &HashMap<String, String>) -> (String, Vec<String>, bool, usize) {
+    let (mut found, mut outside, mut wiki, mut loose) = (vec![], vec![], false, 0);
     let parser = Parser::new_ext(text, options(base.links() == crate::base::Links::Wiki));
     let in_html = |range: Range<usize>| {
         let hits = JOPLIN_LINK.find_iter(&text[range.clone()]);
@@ -63,6 +75,7 @@ fn relink(base: &Base, page: &str, text: &str, html: bool, ids: &HashMap<String,
     };
     if html {
         found = in_html(0..text.len());
+        loose = relative(text);
     } else {
         for (_, def) in parser.reference_definitions().iter() {
             let range = target(&text[def.span.clone()], "]:", &def.dest).map(|r| def.span.start + r.start..def.span.start + r.end);
@@ -78,7 +91,10 @@ fn relink(base: &Base, page: &str, text: &str, html: bool, ids: &HashMap<String,
                     LinkType::WikiLink { .. } => wiki = true,
                     _ => {}
                 },
-                Event::Html(_) | Event::InlineHtml(_) => found.extend(in_html(range)),
+                Event::Html(_) | Event::InlineHtml(_) => {
+                    loose += relative(&text[range.clone()]);
+                    found.extend(in_html(range));
+                }
                 _ => {}
             }
         }
@@ -100,7 +116,7 @@ fn relink(base: &Base, page: &str, text: &str, html: bool, ids: &HashMap<String,
         at = range.end;
     }
     out.push_str(&text[at..]);
-    (out, outside, wiki)
+    (out, outside, wiki, loose)
 }
 
 /// The folder of a page without archive/, which is no notebook.
@@ -143,7 +159,7 @@ pub fn export(a: &Args) -> Res<i32> {
     let clock = time(now);
     let root = format!("From kb {} {}", &clock[..10], clock[11..19].replace(':', ""));
     let (mut reports, mut counts) = (vec![], BTreeMap::from([("notes", 0), ("notebooks", 0), ("unchanged", 0), ("versions", 0)]));
-    let mut report = |page: &str, message: String| reports.push(Report { page: Some(format!("{}/{page}", base.name)), message });
+    let mut report = |page: &str, message: String| reports.push(Report { page: Some(format!("{}/{page}", base.name)), note: None, message });
 
     let mut chosen = vec![];
     // The notebooks of the imported pages in a folder, or None when they do not agree on one.
@@ -168,42 +184,55 @@ pub fn export(a: &Args) -> Res<i32> {
     let ids: HashMap<String, String> = chosen.iter().map(|(p, _)| (p.path.clone(), id(&p.path))).collect();
 
     let (mut files, mut books): (Vec<(String, String)>, HashSet<Vec<String>>) = (vec![], HashSet::new());
-    let (mut wikis, mut others, mut keys) = (0, 0, HashSet::new());
+    let (mut wikis, mut others, mut keys, mut lines, mut html) = (0, 0, HashSet::new(), vec![], vec![]);
     for (page, sheet) in &chosen {
         let raw = String::from_utf8_lossy(&page.raw);
         let body = sheet.as_ref().map_or(raw.clone(), |s| String::from_utf8_lossy(&s.body));
         let theirs = sheet.as_ref().filter(|s| !s.own());
-        let title = theirs.map_or(page.title.clone(), |s| s.text("title"));
+        // The exact title may have line breaks. The other one is what kb pages shows.
+        let title = theirs.and_then(|s| s.exact("title")).unwrap_or(page.title.clone());
+        // Our own title is always that one, so nothing of it is lost.
+        let unread: Vec<&str> = sheet.iter().flat_map(|s| s.unread()).filter(|k| *k != "title" || theirs.is_some()).collect();
+        if !unread.is_empty() {
+            let title = if unread[0] == "title" { ". The title is the one that 'kb pages' shows" } else { "" };
+            report(&page.path, format!("has keys that kb cannot read, and the note goes without them: {}{title}", unread.join(", ")));
+        }
         let get = |name: &str| sheet.as_ref().and_then(|s| s.get(name)).unwrap_or_default();
-        let (body, outside, wiki) = relink(&base, &page.path, &body, get("markup") == "2", &ids);
+        let (body, outside, wiki, loose) = relink(&base, &page.path, &body, get("markup") == "2", &ids);
         wikis += wiki as usize;
+        html.extend((loose > 0).then_some((loose, &page.path)));
         if !outside.is_empty() {
             report(&page.path, format!("links to what is not in this export, and that link will lead nowhere: {}", outside.join(", ")));
         }
         if title.contains("\\\n") || title.contains("\\\r") {
             report(&page.path, "has a backslash before a line break in its title, which Joplin's import changes".into());
         }
-        if let Some(s) = sheet.as_ref().filter(|s| !s.extra.is_empty()) {
-            others += 1;
-            keys.extend(s.extra.iter().filter(|l| !l.starts_with([' ', '-', '#'])).filter_map(|l| Some(l.split_once(':')?.0.to_string())));
+        // A line that begins with a space or a dash belongs to the one above it.
+        let (mut found, mut bare, mut keyed) = (vec![], 0, false);
+        for line in sheet.iter().flat_map(|s| &s.extra).filter(|l| !l.trim().is_empty() && !l.starts_with('#')) {
+            let more = line.starts_with([' ', '-']);
+            let key = line.split_once(':').filter(|_| !more);
+            keyed = key.is_some() || more && keyed;
+            found.extend(key.map(|(key, _)| key.to_string()));
+            bare += !keyed as usize;
         }
+        others += !found.is_empty() as usize;
+        keys.extend(found);
+        lines.extend((bare > 0).then_some((bare, &page.path)));
 
         let mut path = vec![root.clone()];
         let folder = below(&page.path);
         let named = sheet.as_ref().and_then(|s| notebooks(&page.path, s));
-        let named = named.or_else(|| beside.get(folder).filter(|_| theirs.is_none()).cloned().flatten());
+        // One that only cannot be read must not make a second notebook beside that of its neighbours.
+        let unnamed = theirs.is_none_or(|s| s.notebook().is_none());
+        // A page at the top lies in the new notebook itself.
+        let near = beside.get(folder).filter(|_| unnamed && page.path.contains('/'));
+        let named = named.or_else(|| near.cloned().flatten());
         path.extend(named.unwrap_or_else(|| folder.split('/').filter(|f| !f.is_empty()).map(String::from).collect()));
         for n in 1..=path.len() {
             books.insert(path[..n].to_vec());
         }
-        let mut when = |name: &str| {
-            let text = sheet.as_ref().and_then(|_| field(&page.front, name))?;
-            let ms = millis(&text);
-            if ms.is_none() {
-                report(&page.path, format!("has a time in {name} that cannot be read, so the note gets none, or that of the export"));
-            }
-            ms
-        };
+        let when = |name: &str| sheet.as_ref().and_then(|s| s.time(name));
         let (created, updated) = (when("created").unwrap_or(now), when("updated").unwrap_or(now));
         let mut props = vec![("id", ids[&page.path].clone()), ("parent_id", id(&format!("notebook {path:?}")))];
         props.extend([("created_time", time(created)), ("updated_time", time(updated))]);
@@ -220,14 +249,26 @@ pub fn export(a: &Args) -> Res<i32> {
     }
     if wikis > 0 {
         let message = format!("{wikis} pages have wikilinks. Joplin has no such links, so they stay as text");
-        reports.push(Report { page: None, message });
+        reports.push(Report { page: None, note: None, message });
     }
     if others > 0 {
         let mut keys: Vec<String> = keys.into_iter().collect();
         keys.sort();
         let message =
             format!("{others} pages have lines in their front matter that Joplin has no place for, and these are left out: {}", keys.join(", "));
-        reports.push(Report { page: None, message });
+        reports.push(Report { page: None, note: None, message });
+    }
+    let files_left = base.others()?;
+    let sum = |found: &[(usize, &String)]| found.iter().map(|(n, _)| n).sum::<usize>();
+    counts.extend([("front_lines", sum(&lines)), ("html_links", sum(&html)), ("files", files_left.len())]);
+    let left = [
+        (sum(&lines), "line", "in the front matter without a key that kb can read, left out", lines.iter().map(|l| l.1).collect()),
+        (sum(&html), "relative link", "in HTML, which will lead nowhere in Joplin", html.iter().map(|l| l.1).collect()),
+        (files_left.len(), "file", "beside the pages, left out", files_left.iter().collect::<Vec<_>>()),
+    ];
+    for (n, one, what, at) in left.into_iter().filter(|l| l.0 > 0) {
+        let at: Vec<String> = at.iter().take(3).map(|f| format!("{}/{f}", base.name)).collect();
+        reports.push(Report { page: None, note: None, message: format!("{} {what}. The first: {}", out::many(n, one), at.join(", ")) });
     }
     for path in &books {
         let id_of = |path: &[String]| if path.is_empty() { String::new() } else { id(&format!("notebook {path:?}")) };

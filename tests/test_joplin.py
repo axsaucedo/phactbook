@@ -216,7 +216,7 @@ def test_a_first_import_holds_what_joplins_own_export_holds(running, tmp_path):
         kb.git(tmp_path, "-c", f"core.autocrlf={autocrlf}", "clone", "-q", root, tmp_path / autocrlf)
         assert tree(tmp_path / autocrlf) == tree(root)
     again = take(kb, at_rest)
-    assert again["commit"] is None and again["counts"]["same"] == len(ids) and again["counts"]["new"] == 0 and again["reports"] == []
+    assert again["commit"] is None and again["counts"]["same"] == len(ids) and again["counts"]["new"] == 0 and len(again["reports"]) == 2 == sum("note" in r for r in again["reports"])
 
     # The next import does not write .gitattributes, and still keeps each byte where git is told to change line ends.
     kb.git(root, "config", "core.autocrlf", "true")
@@ -321,7 +321,7 @@ def test_edits_on_both_sides_and_a_second_import(running, two):
     assert body(root / P("open here")) == "open\n" and kb.git(root, "status", "--porcelain").split() == ["M", f"{w}/open-here.md"]
     s = said["sum"]
     assert (s["new"], s["changed"], s["ours"], s["both"], s["deleted"], s["uncommitted"], said["counts"]["gone"]) == (2, 8, 1, 2, 1, 1, 4)
-    reported = {r["page"].removeprefix("notes/"): r["message"] for r in said["reports"]}
+    reported = {r["page"].removeprefix("notes/"): r["message"] for r in said["reports"] if "note" not in r}
     assert set(reported) == {P(t) for t in ("both edit", "J deletes", "J deletes for good", "J marks conflict", "we edit, J deletes", "open here")} | set(late)
     assert beside[0] in reported[P("both edit")]
 
@@ -349,6 +349,53 @@ def test_edits_on_both_sides_and_a_second_import(running, two):
     start["nothing"].unlink()
     said = take(kb, running.p)
     assert [r["page"] for r in said["reports"] if "joplin_id" in r["message"]] == ["notes/zz/copy.md"] and not start["nothing"].exists() and said["counts"]["deleted"] == 3
+
+
+@live
+def test_a_page_whose_id_was_rewritten_keeps_its_words(running, two):
+    kb, root, work, home, n, add = two
+    names = ("double", "single", "broken", "quoted key", "kept", "ours, then gone", "gone")
+    add(*names)
+    settle(running.p)
+    take(kb, running.p)
+    at = {t: root / pages(root)[0][i] for t, i in n.items()}
+    start = tree(root)
+    for t, old, new in (("double", "joplin_id: {}", 'joplin_id: "{}"'), ("single", "joplin_id: {}", "joplin_id: '{}'"), ("broken", "joplin_id: {}", "joplin_id:\n  - {}"),
+                        ("quoted key", "joplin_id: {}", '"joplin_id": {}')):
+        edit(at[t], old.format(n[t]).encode(), new.format(n[t]).encode())
+    for t in ("double", "single", "ours, then gone"):
+        edit(at[t], f"first {SECRET}".encode(), b"my own words")
+    kb.commit(root)
+    for t in ("ours, then gone", "gone"):
+        running.api("DELETE", f"/notes/{n[t]}")
+    settle(running.p)
+    said = take(kb, running.p)
+    reported = {r["page"]: r["message"] for r in said["reports"] if r["page"]}
+    P = lambda t: "notes/" + str(at[t].relative_to(root))
+    assert (said["sum"]["ours"], said["sum"]["new"], said["counts"]["gone"]) == (2, 2, 2) and set(reported) == {P(t) for t in names[2:4] + names[5:]}
+    assert all("joplin_id" in reported[P(t)] for t in ("broken", "quoted key"))
+    assert "elete it" in reported[P("gone")] and "elete it" not in reported[P("ours, then gone")] and "changed here" in reported[P("ours, then gone")]
+    assert all((root / f).exists() for f in start)
+
+
+@live
+def test_the_way_back_after_an_import_was_reverted(running, two):
+    kb, root, work, home, n, add = two
+    add("one", "two")
+    settle(running.p)
+    take(kb, running.p)
+    made = pages(root)[0].values()
+    kb.git(root, "revert", "--no-edit", "HEAD")
+    gone = kb.git(root, "rev-parse", "HEAD")
+    text = kb("import", running.p.data, "notes").out
+    assert pages(root) == ({}, []) and "deleted here" in text and "revert" in text
+    [command] = [line.strip() for line in text.splitlines() if line.strip().startswith("git -C ")]
+    out = subprocess.run(["sh", "-c", command], cwd=kb.folder, env=kb.env, capture_output=True, text=True, check=True).stdout
+    commit = out.split()[0]
+    assert gone.startswith(commit) and set(re.findall(r"^.+\.md$", out, re.M)) == set(made)
+    kb.git(root, "revert", "--no-edit", commit)
+    text = kb("import", running.p.data, "notes").out
+    assert "deleted here" not in text and "revert" not in text and n["one"] in pages(root)[0]
 
 
 @live
@@ -458,6 +505,94 @@ def test_what_an_import_refuses(running, two, tmp_path):
     con.execute("pragma journal_mode=wal")
     con.close()
     refused(p.data, "notes", 3, "WAL")
+
+
+@rule
+def test_text_that_is_no_utf8_and_a_path_that_is_too_long_name_the_note(running, two, tmp_path):
+    kb, root, work, home, n, add = two
+    add("one", "two")
+    p = running.copy(tmp_path / "rest")
+    # Written by SQL: no client that we know writes such text.
+    for table, column, row in (("notes", "body", n["two"]), ("notes", "title", n["two"]), ("folders", "title", work)):
+        was = next(r[column] for r in p.rows(table) if r["id"] == row)
+        sql(p, (f"update {table} set {column} = cast(x'5a656272618081' as text) where id = ?", (row,)))
+        err = kb("import", p.data, "notes", code=3).err
+        assert row in err and column in err and "UTF-8" in err and SECRET.lower() not in err.lower(), err
+        sql(p, (f"update {table} set {column} = ? where id = ?", (was, row)))
+    deep = work
+    for i in range(12):
+        deep = running.book(f"{SECRET} {i} " + "x" * 90, deep)
+    low = running.note("low", "text", deep)
+    running.note("Note", "text", work), running.note("merge", "text", work)  # titles that are words of our messages too
+    p = running.copy(tmp_path / "deep")
+    err = kb("import", p.data, "notes", code=3).err
+    assert low in err and "parent_id" in err and SECRET.lower() not in err.lower(), err
+    assert not list(root.rglob("*.md")) and kb.git(root, "status", "--porcelain") == ""
+    running.api("DELETE", f"/notes/{low}", permanent=1)
+    p = running.copy(tmp_path / "rest again")
+    assert take(kb, p)["counts"]["compared"] > 1
+    put(root / ".git/MERGE_HEAD", kb.git(root, "rev-parse", "HEAD"))
+    sql(p, "update notes set body = 'changed'")
+    assert "a merge is in progress" in kb("import", p.data, "notes", code=3).err
+
+
+@rule
+def test_no_error_of_an_import_holds_a_title(running, two, tmp_path):
+    kb, root, work, home, n, add = two
+    book = running.book("Zebrabook")
+    note = running.note(f"{SECRET} " + chr(0x416) * 3, f"first {SECRET}\n", book)
+    p = running.copy(tmp_path / "rest")
+
+    def stops(code, *words):
+        r = kb("import", p.data, "notes", code=code)
+        log = root / ".git/kb-import.log"
+        assert r.out == "" and all(w in r.err for w in (*words, str(log))) and SECRET.lower() not in r.err.lower() and chr(0x416) not in r.err and "\\3" not in r.err, r.err
+        assert log.read_text()
+        return log.read_text()
+    hook = root / ".git/hooks/pre-commit"
+    put(hook, "#!/bin/sh\ngit diff --cached --name-only >&2\ngit diff --cached >&2\nexit 1\n")
+    hook.chmod(0o755)
+    assert f"first {SECRET}" in stops(3, "a hook said no")
+    hook.unlink()
+    folder = root / "zebrabook"
+    folder.mkdir()
+    folder.chmod(0o555)
+    stops(2, "landed as", "next import", "Permission denied")
+    stops(2, "Permission denied")  # the repair of that one
+    folder.chmod(0o755)
+    kb("import", p.data, "notes")
+    page = root / pages(root)[0][note]
+    assert SECRET in page.read_text() and not (root / ".git/kb-import.log").exists()
+    page.chmod(0)
+    stops(2, "git")
+    page.chmod(0o644)
+    assert take(kb, p)["commit"] is None
+
+    # The same text as a note, when somebody else is faster.
+    sql(p, "update notes set body = 'changed'")
+    flag = kb.folder / "paused"
+    run = subprocess.Popen([KB, "import", p.data, "notes"], env={**kb.env, "KB_PAUSE": f"branch moved={flag}"}, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    wait_for(flag, run)
+    page.write_text("by somebody else\n")
+    flag.unlink()
+    err = run.communicate()[1].decode()
+    assert "changed by somebody else" in err and SECRET.lower() not in err.lower() and page.read_text() == "by somebody else\n"
+
+
+@rule
+@pytest.mark.parametrize("table, column, value", [
+    ("notes", "body", b"Zebra"), ("notes", "title", b"Zebra"), ("notes", "author", b"Zebra"), ("folders", "title", b"Zebra"), ("notes", "user_updated_time", "Zebra"),
+    ("notes", "todo_due", b"1")])
+def test_a_row_that_kb_cannot_read_stops_the_import(running, two, tmp_path, table, column, value):
+    """No client that we know writes such rows, so SQL does."""
+    kb, root, work, home, n, add = two
+    add("one")
+    p = running.copy(tmp_path / "rest")
+    row = work if table == "folders" else n["one"]
+    sql(p, (f"update {table} set {column} = ? where id = ?", (value, row)))
+    r = kb("import", p.data, "notes", code=3)
+    assert row in r.err and column in r.err and SECRET.lower() not in r.err.lower() and r.out == ""
+    assert ("notebook" if table == "folders" else "note") in r.err and not list(root.rglob("*.md")) and kb.git(root, "status", "--porcelain") == ""
 
 
 @rule
@@ -626,19 +761,138 @@ def test_what_an_export_refuses_and_leaves_out(kb, tmp_path):
     assert sorted(f.suffix for f in (kb.folder / "out").iterdir()) == [".md", ".md", ".txt", ".txt"]
 
 
+def marked(i, head, text="x\n"):
+    return f"---\n{head}joplin_id: {i:032x}\njoplin_seen: 0123456789abcdef\n---\n{text}"
+
+
+@rule
+def test_the_export_says_which_keys_it_cannot_read(kb, tmp_path):
+    files = {"work-play/list.md": marked(1, 'title: "List"\nauthor:\n  - Ann\nsource:\n- https://example.invalid/a\nnotebook:\n  - Work & Play!\n'),
+             "work-play/fold.md": marked(2, "title: >-\n  Folded\n  title\ndue: soon\n"),
+             "work-play/none.md": marked(3, "created: 2021-02-03 # about\n", "# A heading\n"),
+             "work-play/todo.md": marked(4, 'title: "To do"\ntodo: True\ndue: "2021-02-03"\nmarkup: \'2\'\nauthor: \'It\'\'s "x"\'\n'),
+             "work-play/yes.md": marked(5, 'title: "Yes"\ntodo: yes\nmarkup: html\nauthor: |\n  Ann\n  Bob\nupdated:\n  - 2021-02-03\n'),
+             "work-play/kept.md": marked(6, 'title: "Kept"\nnotebook: ["Work & Play!"]\nauthor: ""\n'),
+             "own.md": "---\ntitle: >-\n  Our\n  own\nauthor: [Ann, Bob]\n---\nx\n"}
+    kb("add", kb.base("w", files), "--accept")
+    said = kb.json("export", "w", tmp_path / "out")
+    told = {r["page"]: re.findall(r"\b(?:title|created|updated|todo|due|done|author|source|markup|notebook)\b", r["message"].split(". ")[0]) for r in said["reports"]}
+    assert told == {"w/work-play/list.md": ["author", "source", "notebook"], "w/work-play/fold.md": ["title", "due"], "w/own.md": ["author"],
+                    "w/work-play/yes.md": ["updated", "todo", "author", "markup"]}
+    raw = parse_raw(tmp_path / "out")
+    by = {n["title"]: n for n in raw["note"].values()}
+    shown = {r["path"]: r["title"] for r in kb.json("pages", "w")}
+    assert set(by) == {"List", "Folded title", "A heading", "To do", "Yes", "Kept", "Our own"} == set(shown.values())
+    assert {t: notebook(raw, n["parent_id"])[1:] for t, n in by.items()} == {**dict.fromkeys(by, ["Work & Play!"]), "Our own": []}
+    todo = by["To do"]
+    assert (todo["is_todo"], todo["todo_due"], todo["markup_language"], todo["author"]) == ("1", str(1612310400000), "2", 'It\'s "x"')
+    assert by["A heading"]["created_time"] == "2021-02-03T00:00:00.000Z"
+
+
+@rule
+def test_an_export_counts_what_it_leaves_out(kb, tmp_path):
+    files = {"milk.md": "---\nTime: 10:00\nRemember the milk\n  and the bread\n\n# a comment\ntags:\n  - x\n- y\n---\nrest\n",
+             "html.md": "# H\n\n<a href=\"plan.md\">x</a> <img src='pic.png'> <a href=https://example.invalid>w</a> <a href=\"#h\">h</a> <a href=\"mailto:a@example.invalid\">m</a>\n\n"
+                        "`<a href=\"code.md\">`\n\n<div>\n<A HREF = 'up.md'>u</A>\n</div>\n",
+             "page.md": marked(1, 'title: "Html"\nmarkup: 2\n', f'<a href=":/{"0" * 31}1">self</a><img src="b.png">'),
+             "list.txt": "x\n", "sub/more.markdown": "x\n", "UP.MD": "x\n", ".gitignore": "secret.txt\n", ".github/x.txt": "x\n"}
+    root = kb.base("w", files)
+    put(root / "secret.txt", "x")
+    kb("add", root, "--accept", "--own")
+    said = kb.json("export", "w", tmp_path / "out")
+    counts = said["counts"]
+    assert (counts["notes"], counts["front_lines"], counts["files"], counts["html_links"]) == (3, 2, 3, 4), said
+    told = [r["message"] for r in said["reports"] if r["page"] is None]
+    assert len(told) == 4 and sum("Time, tags" in t for t in told) == 1 and sum("w/milk.md" in t for t in told) == 1 and sum("list.txt" in t for t in told) == 1
+    assert "Nothing needs you" not in kb("export", "w", tmp_path / "out2").out
+
+
 @rule
 def test_our_own_page_lies_in_the_notebook_of_the_imported_pages_beside_it(kb, tmp_path):
     def imported(*names):
         return f'---\ntitle: "T"\nnotebook: {json.dumps(names)}\njoplin_id: {len("".join(names)):032x}\n---\nx\n'
     files = {"home/a.md": imported("Home"), "home/ours.md": "# In home\n", "archive/home/old.md": "# Old\n", "home/sub/deep.md": "# Deep\n", "top.md": "# Top\n",
              "twin/a.md": imported("Twin"), "twin/b.md": imported("twin!"), "twin/ours.md": "# In twin\n",
-             "moved/a.md": imported("Else where"), "moved/ours.md": "# In moved\n"}
+             "moved/a.md": imported("Else where"), "moved/ours.md": "# In moved\n",
+             "archive/kept.md": imported("Archive"), "archive/ours.md": "# In archive\n"}
     kb("add", kb.base("w", files), "--accept")
     kb("export", "w", tmp_path / "out")
     raw = parse_raw(tmp_path / "out")
     at = {n["title"]: notebook(raw, n["parent_id"])[1:] for n in raw["note"].values()}
     del at["T"]
-    assert at == {"In home": ["Home"], "Old": ["Home"], "Deep": ["home", "sub"], "Top": [], "In twin": ["twin"], "In moved": ["moved"]}
+    assert at == {"In home": ["Home"], "Old": ["Home"], "Deep": ["home", "sub"], "Top": [], "In twin": ["twin"], "In moved": ["moved"], "In archive": ["Archive"]}
+
+
+@live
+def test_each_live_note_that_is_left_out_is_named(running, two):
+    kb, root, work, home, n, add = two
+    add("a", "b", "loses its notebook", "conflict", *(f"lost {i}" for i in range(5)))
+    before = {r["note"] for r in take(kb, running.p)["reports"] if "note" in r}  # what other checks left in this profile
+    page_of = pages(root)[0]
+    for t in ["loses its notebook", *(f"lost {i}" for i in range(5))]:
+        running.change(n[t], parent_id="0123456789abcdef0123456789abcdef")
+    running.change(n["conflict"], is_conflict=1)
+    fresh = running.note(f"{SECRET} new", "text", "0123456789abcdef0123456789abcdef")
+    settle(running.p)
+    said = take(kb, running.p)
+    named = {r["note"]: r for r in said["reports"] if "note" in r}
+    assert set(named) - before == {fresh, *(n[t] for t in n if t not in "ab")} and len(named) == said["counts"]["no_notebook"] + said["counts"]["conflict"]
+    assert all(i in r["message"] and SECRET not in json.dumps(r) for i, r in named.items())
+    assert "notebook" in named[fresh]["message"] and named[fresh]["page"] is None and "conflict" in named[n["conflict"]]["message"]
+    gone = [r["message"] for r in said["reports"] if "note" not in r and r["page"] == "notes/" + page_of[n["loses its notebook"]]]
+    assert len(gone) == 1 and "notebook does not exist" in gone[0] and "Nothing needs you" not in kb("import", running.p.data, "notes").out
+    text = kb("import", running.p.data, "notes").out
+    assert re.search(r"[67]\d* notes|\d\d notes", text) and SECRET not in text
+
+
+@live
+def test_an_import_says_what_stays_in_joplin(running, two, tmp_path):
+    kb, root, work, home, n, add = two
+    add("one")
+    p = running.copy(tmp_path / "before")
+    was = take(kb, p)["counts"]["empty_notebooks"]
+    marks = lambda p: sum(b["title"] == "mark" for b in p.rows("folders"))  # settle.py makes an empty one for each copy
+    assert was >= 1 + marks(p)  # home
+    was -= marks(p)
+    outer = running.book("Outer")
+    running.book("Inner", outer), running.note("in outer", "text", outer), running.book("Below", running.book("Bare"))
+    gone = running.book("Trashed")
+    running.api("DELETE", f"/folders/{gone}")
+    p = running.copy(tmp_path / "after")
+    sql(p, "delete from resources")
+    said, now = take(kb, p), was + 3 + marks(p)  # Inner, Bare and Below
+    assert said["counts"]["empty_notebooks"] == now
+    text = kb("import", p.data, "notes").out
+    assert f"{now} x notebook without notes" in text and "order of notes" in text and "kb check" not in text
+    running.p.attach("y.bin", b"y")
+    assert "'kb check notes'" in kb("import", running.copy(tmp_path / "attached").data, "notes").out
+
+
+@rule
+def test_a_database_of_another_age_is_named_without_its_sql(running, tmp_path, kb):
+    root = notes(kb)
+    p = running.copy(tmp_path / "rest")
+    sql(p, "alter table notes rename column altitude to height")  # SQL stands in for an old client, which is not here
+    err = kb("import", p.data, "notes", code=2).err
+    assert "altitude" in err and "current Joplin" in err and "select" not in err.lower() and "markup_language" not in err
+
+
+@rule
+def test_many_reports_with_one_cause_are_one_line(running, two, tmp_path):
+    kb, root, work, home, n, add = two
+    add(*(f"t{i}" for i in range(7)))
+    p = running.copy(tmp_path / "rest")
+    take(kb, p)
+    sql(p, "delete from notes")
+    start = sorted("notes/" + f for f in pages(root)[0].values())
+    text = kb("import", p.data, "notes").out
+    assert len(start) >= 7 and text.count("▲") == 1 and f"{len(start)} pages" in text and [f in text for f in start] == [True] * 3 + [False] * (len(start) - 3)
+    assert [r["page"] for r in take(kb, p)["reports"]] == start
+    files = {f"p{i}.md": f"---\ntitle: x{i}\ndue: {'soon' if i < 5 else 'later' if i < 7 else '2021-02-03'}\n---\n" for i in range(8)}
+    kb("add", kb.base("w", {**files, "z.md": "[x](gone.md)\n"}), "--accept")
+    text = kb("export", "w", "out").out
+    assert text.count("▲") == 2 and "7 pages" in text and "w/z.md" in text and "w/p3.md" not in text
+    assert len(kb.json("export", "w", "out2")["reports"]) == 8
 
 
 @rule
