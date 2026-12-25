@@ -828,6 +828,15 @@ def test_each_live_note_that_is_left_out_is_named(running, two):
 
 
 @rule
+def test_a_database_of_another_age_is_named_without_its_sql(running, tmp_path, kb):
+    root = notes(kb)
+    p = running.copy(tmp_path / "rest")
+    sql(p, "alter table notes rename column altitude to height")  # SQL stands in for an old client, which is not here
+    err = kb("import", p.data, "notes", code=2).err
+    assert "altitude" in err and "current Joplin" in err and "select" not in err.lower() and "markup_language" not in err
+
+
+@rule
 def test_many_reports_with_one_cause_are_one_line(running, two, tmp_path):
     kb, root, work, home, n, add = two
     add(*(f"t{i}" for i in range(7)))

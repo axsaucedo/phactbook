@@ -291,7 +291,13 @@ fn profile(folder: &str) -> Res<Profile> {
         Some(rusqlite::ffi::SQLITE_READONLY_ROLLBACK) => {
             refused(format!("Joplin stopped in the middle of a write to {}. Start Joplin and close it once, then import again", path.display()))
         }
-        _ => fail(e.to_string()),
+        _ => match e {
+            // The text of this error holds the whole statement too.
+            rusqlite::Error::SqlInputError { msg, .. } => {
+                fail(format!("this database is older than kb knows, or newer: {msg}. Open it once with a current Joplin, then import again"))
+            }
+            e => fail(e.to_string()),
+        },
     })?;
     sound(&profile)?;
     Ok(profile)
