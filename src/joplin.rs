@@ -86,17 +86,27 @@ impl Sheet {
 
     /// Reads a page, or gives None when it has no mark of Joplin.
     pub fn parse(raw: &[u8]) -> Option<Sheet> {
+        Sheet::read(raw).filter(|s| !s.own())
+    }
+
+    /// Whether the page never was in Joplin.
+    pub fn own(&self) -> bool {
+        self.get("joplin_id").or(self.get("joplin_version_of")).is_none()
+    }
+
+    /// Reads any page with front matter. Text between two rules, without a key, is no front matter.
+    pub fn read(raw: &[u8]) -> Option<Sheet> {
         let raw = raw.strip_prefix(b"\xef\xbb\xbf").unwrap_or(raw);
         let (mut sheet, mut at, mut last) = (Sheet::default(), 0, None);
         for (i, line) in raw.split_inclusive(|b| *b == b'\n').enumerate() {
             at += line.len();
             let line = String::from_utf8_lossy(line).trim_end_matches(['\n', '\r']).to_string();
-            match (i, &line[..]) {
+            match (i, line.trim_end()) {
                 (0, "---") => continue,
-                (0, _) => return None,
-                (_, "---") => {
+                (0, _) | (1, "") => return None,
+                (_, "---" | "...") => {
                     sheet.body = raw[at..].to_vec();
-                    return Some(sheet).filter(|s| s.get("joplin_id").or(s.get("joplin_version_of")).is_some());
+                    return Some(sheet).filter(|s| !s.fields.is_empty() || s.extra.iter().any(|l| l.contains(':')));
                 }
                 _ => {}
             }
