@@ -297,7 +297,7 @@ pub fn over(bases: &[String], mut each: impl FnMut(base::Base) -> Res<()>) -> Re
     let world = World::new()?;
     let places = world.chosen(bases)?;
     if places.is_empty() {
-        out::say(Tone::Note, "no base is registered. 'kb add PATH' registers one");
+        out::say(Tone::Note, out::NO_BASE);
     }
     let mut failed: Vec<Fail> = places.iter().filter_map(|p| world.load(p).and_then(&mut each).err()).collect();
     // With nothing read at all there is no answer, and standard output stays empty.

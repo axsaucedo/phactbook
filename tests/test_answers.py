@@ -107,3 +107,25 @@ def test_diff_has_no_colours_from_the_settings_of_git(kb, w):
     put(w / "new.md", "new\n")
     for page in ("a", "new"):
         assert "\x1b" not in kb("diff", f"w/{page}").out and "\x1b" not in kb.json("diff", f"w/{page}")["diff"]
+
+
+@pytest.mark.rule
+def test_an_empty_answer_says_so_on_standard_error(kb):
+    r = kb("bases")
+    assert r.out == "" and "no base" in r.err and kb("bases", "--json").out == "[]\n"
+    kb("add", kb.base("b", {"a.md": "moon\n"}, rules=""))
+    r = kb("find", "sun", code=1)
+    assert r.out == "" and "sun" in r.err and kb("find", "sun", "--json", code=1).out == "[]\n"
+    assert kb("find", "moon").err == "" == kb("bases").err
+
+
+@pytest.mark.rule
+@pytest.mark.parametrize("call", [["bases"], ["find", "sun"]])
+def test_an_empty_answer_at_a_terminal_leaves_standard_output_empty(kb, call):
+    main, side = os.openpty()
+    r = subprocess.run([KB, *call], stdin=side, stdout=side, stderr=subprocess.PIPE, env=kb.env)
+    os.set_blocking(main, False)
+    with pytest.raises(BlockingIOError):
+        os.read(main, 1)
+    os.close(main), os.close(side)
+    assert b"no " in r.stderr

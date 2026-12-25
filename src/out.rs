@@ -121,9 +121,14 @@ pub struct BaseRow {
     pub rules: Option<Rules>,
 }
 
+pub const NO_BASE: &str = "no base is registered. 'kb add PATH' registers one";
+
 pub fn bases(rows: &[BaseRow], as_json: bool) {
     if as_json {
         return json(&rows);
+    }
+    if rows.is_empty() {
+        return say(Tone::Note, NO_BASE);
     }
     let mut s = screen();
     if s.terminal {
@@ -351,6 +356,9 @@ pub fn pages(rows: &[Row], as_json: bool, all: bool) {
 pub fn found(found: &[Found], a: &Args) {
     if a.json {
         return json(&found);
+    }
+    if found.is_empty() {
+        return say(Tone::Note, &format!("no page holds {}", a.words.join(" + ")));
     }
     let mut s = screen();
     if s.terminal {
