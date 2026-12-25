@@ -806,6 +806,24 @@ def test_our_own_page_lies_in_the_notebook_of_the_imported_pages_beside_it(kb, t
 
 
 @rule
+def test_many_reports_with_one_cause_are_one_line(running, two, tmp_path):
+    kb, root, work, home, n, add = two
+    add(*(f"t{i}" for i in range(7)))
+    p = running.copy(tmp_path / "rest")
+    take(kb, p)
+    sql(p, "delete from notes")
+    start = sorted("notes/" + f for f in pages(root)[0].values())
+    text = kb("import", p.data, "notes").out
+    assert len(start) >= 7 and text.count("▲") == 1 and f"{len(start)} pages" in text and [f in text for f in start] == [True] * 3 + [False] * (len(start) - 3)
+    assert [r["page"] for r in take(kb, p)["reports"]] == start
+    files = {f"p{i}.md": f"---\ntitle: x{i}\ndue: {'soon' if i < 5 else 'later' if i < 7 else '2021-02-03'}\n---\n" for i in range(8)}
+    kb("add", kb.base("w", {**files, "z.md": "[x](gone.md)\n"}), "--accept")
+    text = kb("export", "w", "out").out
+    assert text.count("▲") == 2 and "7 pages" in text and "w/z.md" in text and "w/p3.md" not in text
+    assert len(kb.json("export", "w", "out2")["reports"]) == 8
+
+
+@rule
 def test_what_they_print(running, two, tmp_path):
     kb, root, work, home, n, add = two
     add("one", "two")

@@ -189,8 +189,20 @@ type Counts = BTreeMap<&'static str, usize>;
 
 fn reports(s: &mut Screen, all: &[Report], none: &str) {
     s.prose(Tone::Quiet, &if all.is_empty() { none.to_string() } else { format!("For you to look at: {}", all.len()) });
-    let row = |r: &Report| vec![cell(Tone::Note, "▲"), glow(r.page.as_deref().unwrap_or("all")).path(), plain(&r.message)];
-    s.table(&all.iter().map(row).collect::<Vec<_>>(), 2, true);
+    let mut causes: Vec<(&str, Vec<&str>)> = vec![];
+    for r in all {
+        let (about, cause) = (r.page.as_deref().unwrap_or("all"), &r.message[..]);
+        match causes.iter_mut().find(|(c, _)| *c == cause) {
+            Some((_, more)) => more.push(about),
+            None => causes.push((cause, vec![about])),
+        }
+    }
+    let row = |about: &str, message: &str| vec![cell(Tone::Note, "▲"), glow(about).path(), plain(message)];
+    let rows = causes.iter().flat_map(|(cause, about)| match &about[..] {
+        [a, b, c, _, ..] => vec![row(&many(about.len(), "page"), &format!("{cause}. The first: {a}, {b}, {c}. --json has them all"))],
+        few => few.iter().map(|a| row(a, cause)).collect(),
+    });
+    s.table(&rows.collect::<Vec<_>>(), 2, true);
 }
 
 pub fn import(l: &Landed, counts: &mut Counts, all: &[Report], as_json: bool) {
