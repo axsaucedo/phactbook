@@ -16,6 +16,16 @@ kb check notes                # broken links, orphans, a rewritten log, missing 
 
 `kb` commits only into a base that has its own `kb.toml`. `kb add PATH --accept --own` writes one and commits it, and `--notes` makes that base the place for `kb note a thought from any pane`. It never pushes.
 
+The rules stand in `kb.toml`, and a rule that is left out is not checked. A proposal names only what the pages show clearly, such as a log with dates as headings, so read it and add what it missed:
+
+```toml
+links = "markdown"           # or "no-extension", or "wiki"
+index = "README.md"
+complete = "reached"         # or "listed": the index names every page
+log = "log.md"               # may only grow
+grades = ["measured", "read", "reported"]
+```
+
 `kb help` lists all commands, and `kb skill` prints what an agent has to know.
 
 ## Writing
