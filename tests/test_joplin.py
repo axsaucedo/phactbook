@@ -660,13 +660,14 @@ def test_our_own_page_lies_in_the_notebook_of_the_imported_pages_beside_it(kb, t
         return f'---\ntitle: "T"\nnotebook: {json.dumps(names)}\njoplin_id: {len("".join(names)):032x}\n---\nx\n'
     files = {"home/a.md": imported("Home"), "home/ours.md": "# In home\n", "archive/home/old.md": "# Old\n", "home/sub/deep.md": "# Deep\n", "top.md": "# Top\n",
              "twin/a.md": imported("Twin"), "twin/b.md": imported("twin!"), "twin/ours.md": "# In twin\n",
-             "moved/a.md": imported("Else where"), "moved/ours.md": "# In moved\n"}
+             "moved/a.md": imported("Else where"), "moved/ours.md": "# In moved\n",
+             "archive/kept.md": imported("Archive"), "archive/ours.md": "# In archive\n"}
     kb("add", kb.base("w", files), "--accept")
     kb("export", "w", tmp_path / "out")
     raw = parse_raw(tmp_path / "out")
     at = {n["title"]: notebook(raw, n["parent_id"])[1:] for n in raw["note"].values()}
     del at["T"]
-    assert at == {"In home": ["Home"], "Old": ["Home"], "Deep": ["home", "sub"], "Top": [], "In twin": ["twin"], "In moved": ["moved"]}
+    assert at == {"In home": ["Home"], "Old": ["Home"], "Deep": ["home", "sub"], "Top": [], "In twin": ["twin"], "In moved": ["moved"], "In archive": ["Archive"]}
 
 
 @rule

@@ -200,7 +200,9 @@ pub fn export(a: &Args) -> Res<i32> {
         let named = sheet.as_ref().and_then(|s| notebooks(&page.path, s));
         // One that only cannot be read must not make a second notebook beside that of its neighbours.
         let unnamed = theirs.is_none_or(|s| s.notebook().is_none());
-        let named = named.or_else(|| beside.get(folder).filter(|_| unnamed).cloned().flatten());
+        // A page at the top lies in the new notebook itself.
+        let near = beside.get(folder).filter(|_| unnamed && page.path.contains('/'));
+        let named = named.or_else(|| near.cloned().flatten());
         path.extend(named.unwrap_or_else(|| folder.split('/').filter(|f| !f.is_empty()).map(String::from).collect()));
         for n in 1..=path.len() {
             books.insert(path[..n].to_vec());
