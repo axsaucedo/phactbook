@@ -197,3 +197,43 @@ def test_an_import_that_was_taken_back_says_how_the_notes_come_again(box, shelf)
     notes.git("revert", "--no-commit", removed, ok=False), notes.git("add", "-A"), notes.git("commit", "-qm", "back")
     assert {p.path for p in notes.pages().values()} == came
     assert notes.take(shelf.still).each()["same"] == len(came)
+
+
+@pytest.mark.rule
+def test_no_error_of_an_import_holds_a_title(box, shelf):
+    """Somebody may paste an error into a chat. Three ways in which one comes about while the names of pages are at hand."""
+    said = {}
+
+    def attempt(kind, notes):
+        r = box.run("import", shelf.still.data, notes.name)
+        said[kind] = r.stderr.decode()
+        return r.returncode
+
+    # The commit is made, and then a file has no place.
+    notes = Notes(box, "one")
+    folder = notes.at / "zebra-play"
+    folder.mkdir(), folder.chmod(0o555)
+    try:
+        assert attempt("a folder that nobody may write to", notes) != 0
+    finally:
+        folder.chmod(0o755)
+    # Git writes a name that is not ASCII in a code.
+    notes = Notes(box, "two")
+    hook = notes.at / ".git/hooks/pre-commit"
+    put(hook, "#!/bin/sh\ngit diff --cached --name-only >&2\nexit 1\n"), hook.chmod(0o755)
+    assert attempt("a hook that prints names", notes) == 3
+    notes = Notes(box, "three")
+    notes.take(shelf.still)
+    page = notes.at / paths(notes, shelf)["plain"]
+    page.chmod(0)
+    try:
+        attempt("a page that cannot be read", notes)
+    finally:
+        page.chmod(0o644)
+    loud = []
+    for kind, text in said.items():
+        try:
+            quiet(text)
+        except AssertionError:
+            loud.append(kind)
+    assert not loud, (loud, said)
