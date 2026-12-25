@@ -79,3 +79,36 @@ def test_in_a_worktree_a_name_means_the_folder_of_this_checkout(box, stand):
     assert box.git(fleet.tree, "status", "--porcelain") == ""
     for other in ("/", fleet.main, fleet.main / "docs/sea"):
         assert box.json("show", "sea/tides", cwd=other)["text"] == "# Tides\n\nmain\n", "for everybody else the name means what it meant"
+
+
+@pytest.mark.live
+def test_in_a_worktree_whose_branch_does_not_have_the_base(box):
+    """Two of three bases are here. The third is still the registered folder, for reading and for writing."""
+    fleet = Fleet(box)
+    top = fleet.tree
+    assert "agent" in box.json("show", "sea/tides", cwd=top)["text"]
+    assert set(box.pages(cwd=top)) == {"tides.md", "winds/trade.md", "rope.md", "squid.md"}, "no base is lost, and none is an error"
+    assert box.json("show", "late/squid", cwd=top)["text"] == "# Squid\n" and box.check("late", cwd=top) == []
+    got = box.json("write", "late/new", "--new", cwd=top, data=b"# New\n")
+    assert (got["branch"], got["folder"]) == ("main", str(fleet.main / "docs/late")) and fleet.on("main") == [got["commit"], *fleet.start]
+    assert not (top / "docs/late").exists() and box.git(top, "status", "--porcelain") == "", "and it does not begin to be here"
+
+
+@pytest.mark.live
+def test_the_browser_at_the_top_of_a_worktree(box, sit):
+    fleet = Fleet(box)
+    before = fleet.on("agent")
+    t = sit(cwd=fleet.tree, EDITOR=str(program(box.root / "ed", BY_HAND)))
+    t.go("sea", "Tides")
+    assert "agent, see" in t.text(), "the page of this checkout"
+    t.send("e")
+    t.until(lambda: fleet.on("agent") != before or fleet.on("main") != fleet.start, "a commit")
+    t.quiet()
+    fleet.untouched()
+    assert "By hand." in t.text()
+    t.press("a")
+    t.type("eels")
+    t.send(ENTER)
+    t.until(lambda: len(fleet.on("agent")) == len(before) + 2 or fleet.on("main") != fleet.start, "the note")
+    fleet.untouched()
+    assert box.git(fleet.tree, "show", "HEAD~:docs/sea/tides.md").endswith("By hand.\n") and (fleet.tree / "docs/thoughts/eels.md").exists()
