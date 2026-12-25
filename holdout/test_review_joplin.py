@@ -245,3 +245,23 @@ def test_each_live_note_that_is_left_out_is_named_by_its_id(box, shelf):
     got = Notes(box).take(shelf.still)
     assert (got.each()["no_notebook"], got.each()["conflict"], got.each()["trash"]) == (1, 1, 1)
     assert {k: len(got.about(shelf.ids[k])) for k in ("lost", "conflict", "lost in the bin")} == {"lost": 1, "conflict": 1, "lost in the bin": 0}
+
+
+@pytest.mark.live
+def test_what_stays_in_joplin_is_said(box, shelf):
+    """Notebooks without notes, the order of the notes, and the links to attachments."""
+    def empty(p):
+        used = {n["parent_id"] for n in rows(p).values()}
+        return sum(1 for i, f in rows(p, "folders").items() if i not in used and not f["deleted_time"])
+
+    known = {*Got.EACH, "notes", "gone", "attachments", "tags", "coordinates", "compared"}
+    notes = Notes(box)
+    said = [notes.take(p).said["counts"] for p in (shelf.still, shelf.later)]
+    want = [empty(shelf.still), empty(shelf.later)]
+    text = box.kb("import", shelf.still.data, Notes(box, "again").name)
+    assert want[0] != want[1]
+    # The ADR gives no name for this count.
+    fine = {"a count of notebooks without notes": any([c.get(k) for c in said] == want for k in said[0] if k not in known),
+            "the order of notes": re.search(r"\border\b", text), "kb check": "kb check" in text}
+    wrong = [k for k, v in fine.items() if not v]
+    assert not wrong, (wrong, want, said, text)
