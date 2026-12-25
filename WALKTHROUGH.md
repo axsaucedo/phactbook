@@ -381,7 +381,7 @@ target/release/kb check wiki
 target/release/kb
 ```
 
-The first `add` only prints a proposal. The second writes one file, `~/.config/kb/config.toml`, and nothing in the wiki. There `kb` refuses to commit, because there is no `.github/adrs/001-software-factories/research/kb.toml`. In the browser `e` still opens your editor on the real file, so what you save there is changed. To undo it:
+The first `add` only prints a proposal. The second writes one file, `~/.config/kb/config.toml`, and nothing in the wiki. The browser keeps its last place beside it, in `~/.config/kb/browser.json`. There `kb` refuses to commit, because there is no `.github/adrs/001-software-factories/research/kb.toml`. In the browser `e` still opens your editor on the real file, so what you save there is changed. To undo it:
 
 ```sh
 unset KB_CONFIG
