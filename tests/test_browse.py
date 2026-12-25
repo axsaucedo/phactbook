@@ -262,6 +262,17 @@ def test_why_an_edit_is_not_committed(ours, open_):
 
 
 @pytest.mark.rule
+def test_ctrl_c_in_the_editor_never_ends_the_browser(ours, open_):
+    t = open_(ours, "open", "sea/moon", EDITOR=editor(ours, "slow", "echo waiting; exec sleep 60"))
+    for n in range(1, 41):  # the editor may be gone before the browser looks at its own signal
+        t.send("e")
+        t.wait(lambda: t.raw.count(b"waiting") == n)
+        frames = t.frames()
+        t.send("\x03")
+        t.wait(lambda: t.frames() > frames and "not committed: the editor" in t.status, f"round {n}")
+
+
+@pytest.mark.rule
 def test_a_thought(ours, open_):
     notes = ours.folder / "notes"
     t = open_(ours, "open", "sea/moon")
