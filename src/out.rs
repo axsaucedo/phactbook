@@ -183,7 +183,7 @@ const NOTES: [(&str, &str); 12] = [
     ("conflict", "left out: marked as a conflict by Joplin"),
     ("encrypted", "left out: encrypted, so there is no text to read"),
     ("no_notebook", "left out: their notebook does not exist"),
-    ("from_kb", "left out: kb exported them. --with-exported takes them"),
+    ("from_kb", "left out, with what changed in them: kb exported them. --with-exported takes them"),
 ];
 type Counts = BTreeMap<&'static str, usize>;
 

@@ -410,11 +410,13 @@ fn compare(base: &Base, head: &str, p: &Profile, with_exported: bool) -> Res<Don
     for (i, note) in p.notes.iter().enumerate() {
         let id_of = note.text("id");
         let known = known.get(id_of);
-        let place = place(note, &p.books).and_then(|names| {
-            let copy = (note.text("source_application") == "kb") && !with_exported && known.is_none() && !mine.contains_key(id_of);
-            if copy { Err("from_kb") } else { Ok(names) }
-        });
-        let notebook = match place {
+        if note.text("source_application") == "kb" && !with_exported {
+            // Its page, if there is one, is not gone.
+            normal.insert(id_of);
+            *done.counts.entry("from_kb").or_default() += 1;
+            continue;
+        }
+        let notebook = match place(note, &p.books) {
             Err(what) => {
                 *done.counts.entry(what).or_default() += 1;
                 continue;

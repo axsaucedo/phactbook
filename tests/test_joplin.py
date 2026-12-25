@@ -566,7 +566,23 @@ def test_the_way_back_into_an_empty_profile_and_one_in_use(running, tmp_path):
     assert said["counts"]["from_kb"] == 4 and said["commit"] is None
     fresh = notes(kb, "fresh")
     said = take(kb, empty, "--with-exported", base="fresh")
-    assert said["counts"]["new"] == len(stored) and take(kb, empty, base="fresh")["counts"]["same"] == len(stored) and len(pages(fresh)[0]) == len(stored)
+    assert said["counts"]["new"] == len(stored) and take(kb, empty, "--with-exported", base="fresh")["counts"]["same"] == len(stored) and len(pages(fresh)[0]) == len(stored)
+
+    # Without the word they are left out also when the base knows them, whatever has happened to them there or here.
+    one, two, three = (by_title[t]["id"] for t in ("target", "to do", "links"))
+    sql(empty, ("update notes set body = 'changed there' where id in (?, ?)", (one, two)), ("update notes set deleted_time = 1650000000000 where id = ?", (three,)))
+    names = pages(fresh)[0]
+    edit(fresh / names[two], b"edited", b"ours")
+    (fresh / names[by_title["html"]["id"]]).unlink()
+    kb.commit(fresh)
+    before = tree(fresh)
+    said = take(kb, empty, base="fresh")
+    assert said["counts"]["from_kb"] == said["counts"]["notes"] == len(stored) and said["counts"]["gone"] == 0, said["counts"]
+    assert said["commit"] is None and said["reports"] == [] and tree(fresh) == before
+    line = next(x for x in kb("import", empty.data, "fresh").out.splitlines() if "kb exported" in x)
+    assert "--with-exported" in line and str(len(stored)) in line
+    said = take(kb, empty, "--with-exported", base="fresh")
+    assert [said["counts"][k] for k in ("changed", "both", "deleted", "trash", "gone")] == [1, 1, 1, 1, 1]
 
 
 @live
