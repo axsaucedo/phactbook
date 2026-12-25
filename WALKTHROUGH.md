@@ -179,3 +179,55 @@ kb show harbour/moon --json
 
 - **Right:** plain JSON without colours, also in a terminal. `kb bases`, `kb pages harbour` and every other command take `--json` too, and `kb skill` prints what an agent has to know.
 - **Broken:** `kb show harbour/moon --json | jq .` complains.
+
+### 10. Write in one step
+
+Read the page and its version, add a line, and write it back with a line for the log:
+
+```sh
+V=$(kb show harbour/moon --json | jq -r .version)
+(kb show harbour/moon --json | jq -j .text; printf '\nThe neap tide comes 7 days after. **read**\n') > tmp/demo/moon.txt
+kb write harbour/moon --read "$V" --log '- Named the neap tide.' < tmp/demo/moon.txt
+git -C tmp/demo/harbour show --stat --format=%s
+```
+
+![The page is committed, and git shows one commit with the page and the log](docs/walkthrough/14-write.svg)
+
+*the last two commands, on a terminal of 120 columns cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+
+- **Right:** one commit with both files, and `git -C tmp/demo/harbour status --short` prints nothing.
+- **Broken:** a commit with only one of the two files.
+
+### 11. Get refused when somebody was faster
+
+`$V` still holds the version from before. Write with it once more:
+
+```sh
+kb write harbour/moon --read "$V" --log '- Named the neap tide.' < tmp/demo/moon.txt; echo exit $?
+```
+
+![kb says that moon.md changed since it was read, and the exit code is 3](docs/walkthrough/15-refused.svg)
+
+*the command above, on a terminal of 120 columns cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+
+- **Right:** exit 3, and nothing has changed.
+- **Broken:** a second commit.
+
+### 12. Look back and take it back
+
+```sh
+kb history harbour/moon
+kb diff harbour/moon
+kb undo harbour/moon
+```
+
+![Two commits of the page, and the difference that the last one made](docs/walkthrough/16-history.svg)
+
+*`kb history` and `kb diff`, on a terminal of 120 columns cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+
+![The page is as it was before the commit, and a second undo takes that back](docs/walkthrough/17-undo.svg)
+
+*`kb undo harbour/moon`, on a terminal of 120 columns cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+
+- **Right:** the line about the neap tide is gone, the log has gained a line instead of losing one, and a second `kb undo harbour/moon` brings the text back.
+- **Broken:** the log is shorter than before.
