@@ -827,6 +827,27 @@ def test_each_live_note_that_is_left_out_is_named(running, two):
     assert re.search(r"[67]\d* notes|\d\d notes", text) and SECRET not in text
 
 
+@live
+def test_an_import_says_what_stays_in_joplin(running, two, tmp_path):
+    kb, root, work, home, n, add = two
+    add("one")
+    p = running.copy(tmp_path / "before")
+    was = take(kb, p)["counts"]["empty_notebooks"]
+    assert was >= 1  # home
+    outer = running.book("Outer")
+    running.book("Inner", outer), running.note("in outer", "text", outer), running.book("Below", running.book("Bare"))
+    gone = running.book("Trashed")
+    running.api("DELETE", f"/folders/{gone}")
+    p = running.copy(tmp_path / "after")
+    sql(p, "delete from resources")
+    said = take(kb, p)
+    assert said["counts"]["empty_notebooks"] == was + 3  # Inner, Bare and Below
+    text = kb("import", p.data, "notes").out
+    assert f"{was + 3} x notebook without notes" in text and "order of notes" in text and "kb check" not in text
+    running.p.attach("y.bin", b"y")
+    assert "'kb check notes'" in kb("import", running.copy(tmp_path / "attached").data, "notes").out
+
+
 @rule
 def test_a_database_of_another_age_is_named_without_its_sql(running, tmp_path, kb):
     root = notes(kb)

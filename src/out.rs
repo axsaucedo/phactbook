@@ -208,7 +208,7 @@ fn reports(s: &mut Screen, all: &[Report], none: &str) {
     s.table(&rows.collect::<Vec<_>>(), 2, true);
 }
 
-pub fn import(l: &Landed, counts: &mut Counts, all: &[Report], as_json: bool) {
+pub fn import(base: &str, l: &Landed, counts: &mut Counts, all: &[Report], as_json: bool) {
     for (key, _) in NOTES.iter().chain(&[("coordinates", "")]) {
         counts.entry(key).or_default();
     }
@@ -228,10 +228,17 @@ pub fn import(l: &Landed, counts: &mut Counts, all: &[Report], as_json: bool) {
     if n("compared") > 0 {
         s.prose(Tone::Plain, &format!("Compared with Joplin after writing: {}, and each says what its note says.", many(n("compared"), "page")));
     }
-    let left = [("attachments", "attachment"), ("tags", "tag on notes"), ("coordinates", "place of a note")];
+    let left =
+        [("attachments", "attachment"), ("tags", "tag on notes"), ("coordinates", "place of a note"), ("empty_notebooks", "notebook without notes")];
     let left: Vec<String> = left.iter().filter(|(key, _)| n(key) > 0).map(|(key, what)| format!("{} x {what}", n(key))).collect();
     if !left.is_empty() {
         s.prose(Tone::Plain, &format!("Not taken over, since pages have no place for them: {}.", left.join(", ")));
+    }
+    if n("notes") > 0 {
+        s.prose(Tone::Plain, "The order of notes that you made by hand stays in Joplin.");
+    }
+    if n("attachments") > 0 {
+        s.prose(Tone::Plain, &format!("Links to attachments lead nowhere here. 'kb check {}' lists them.", shell(base)));
     }
     reports(&mut s, all, "Nothing needs you.");
     s.prose(Tone::Quiet, &place(l));

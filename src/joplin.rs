@@ -326,6 +326,19 @@ fn place(note: &Item, books: &HashMap<String, Item>) -> Result<Vec<String>, &'st
     if names.is_empty() { Err("no_notebook") } else { Ok(names) }
 }
 
+/// Notebooks that no page tells of, since no note that is taken over lies in them or below them.
+fn empty_notebooks(p: &Profile) -> usize {
+    let up = |id: &str| {
+        let (mut at, mut way) = (id.to_string(), vec![]);
+        while let Some(book) = p.books.get(&at).filter(|_| !way.contains(&at)) {
+            way.push(std::mem::replace(&mut at, book.text("parent_id").into()));
+        }
+        way
+    };
+    let used: HashSet<String> = p.notes.iter().filter(|n| place(n, &p.books).is_ok()).flat_map(|n| up(n.text("parent_id"))).collect();
+    p.books.keys().filter(|id| !used.contains(&id[..]) && up(id).iter().all(|b| !p.books[b].is("deleted_time"))).count()
+}
+
 /// The front matter and the columns that stand behind it.
 const TEXTS: [(&str, &str); 3] = [("title", "title"), ("author", "author"), ("source", "source_url")];
 const TIMES: [(&str, &str); 4] =
@@ -703,7 +716,8 @@ pub fn import(a: &Args) -> Res<i32> {
     let counts = &mut done.counts;
     counts.extend([("notes", profile.notes.len()), ("attachments", profile.attachments), ("tags", profile.tags)]);
     counts.insert("compared", done.wrote.len() - wrong_pages);
-    out::import(&landed, counts, &done.reports, a.json);
+    counts.insert("empty_notebooks", empty_notebooks(&profile));
+    out::import(&base.name, &landed, counts, &done.reports, a.json);
     if wrong_pages > 0 {
         return Err(wrong(format!("{wrong_pages} of the {} pages that were written differ from their notes", done.wrote.len())));
     }
