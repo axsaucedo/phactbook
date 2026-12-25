@@ -273,3 +273,29 @@ def test_a_database_that_lacks_a_column_gives_no_sql(box, shelf):
     p = copy(shelf.still, box.root / "tmp/old")
     sql(p, ("drop view if exists tags_with_note_count",), ("alter table folders drop column deleted_time",))
     quiet(box.kb_error("import", p.data, Notes(box).name, code=2))
+
+
+@pytest.mark.rule
+def test_an_export_counts_what_it_leaves_behind(box):
+    """Three of a kind are added to a base, and one number of the answer rises by three. The number of notes stays."""
+    page, plain = "---\ntitle: T\nstatus: calm\n{}---\ntext\n", "# Plain\n\n<b>bold</b>\n"
+    links = '<a href="c/d.md">d</a> <img src="pic.png"> <a href="gone.md">x</a> <a href="https://example.invalid/">w</a>\n'
+    start = {"a.md": page.format(""), "b.md": plain, "c/d.md": "# D\n"}
+    more = {"lines without a key": {"a.md": page.format("Remember the milk\nand the rope\nand the oars\n")}, "links in HTML": {"b.md": plain + links},
+            "files that are no pages": {"x.txt": "text\n", "c/pic.png": b"\x89PNG", "c/list.csv": "a,b\n"}}
+
+    def numbers(name, files):
+        box.add(box.base(name, files))
+        said = box.json("export", name, box.root / f"out-{name}")
+        # The names are not in the ADR. A number may stand in counts or in a report.
+        found = [("counts", k, v) for k, v in said["counts"].items() if k != "notes"]
+        return said["counts"]["notes"], found + [("reports", "", int(x)) for r in said["reports"] for x in re.findall(r"\b\d+\b", r["message"])]
+
+    notes, before = numbers("sea", start)
+    silent = []
+    for n, (kind, files) in enumerate(more.items()):
+        now, after = numbers(f"sea-{'abc'[n]}", {**start, **files})
+        assert now == notes
+        if not any(x not in before and (x[2] == 3 or (*x[:2], x[2] - 3) in before) for x in after):
+            silent.append(kind)
+    assert not silent, silent
