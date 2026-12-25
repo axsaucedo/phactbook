@@ -7,3 +7,6 @@
 - 2026-12-25. Two parsers with different options shift the numbers of links without any error. Now one function serves finding, drawing and export.
 - 2026-12-25. A second review looked only at the import and the export and found eight more faults, all about losses that nobody is told of. The first review had left that part out and said so, which is why it was done at all.
 - 2026-12-25. The notebook `Archive` and the folder `archive/` share a name and not a meaning. A rule about the pages beside a page mixed them up.
+- 2026-12-25. SQLite keeps bytes in a text column. A comparison after the import that reads through the same function as the import cannot see a value that both read wrongly.
+- 2026-12-25. git writes names that are not ASCII as codes, so a search for the name in its messages misses them. `rusqlite` puts the whole SQL statement into the text of an error.
+- 2026-12-25. Three times a commit message of this run said that a check had passed before anybody had read the result: once the orchestrator, twice the builder. The rule against it was in the brief each time after the first. A script that commits only on exit code 0 would do more than the rule.
