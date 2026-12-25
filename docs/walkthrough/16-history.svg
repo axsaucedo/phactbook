@@ -1,15 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1028 290" width="1028" height="290"><rect width="100%" height="100%" rx="8" fill="#10081c"/><g transform="translate(10 10)" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="14" xml:space="preserve"><rect x="0.0" y="0" width="1008.0" height="18" fill="#370d4d"/>
 <text x="0.0" y="13.5" textLength="126.0" lengthAdjust="spacingAndGlyphs" fill="#b82cff">harbour/moon.md</text>
 <text x="142.8" y="13.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">2 commits</text>
-<text x="0.0" y="31.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#b82cff">b8e39a88248d</text>
-<text x="117.6" y="31.5" textLength="252.0" lengthAdjust="spacingAndGlyphs" fill="#8a78ac">2026-12-25 07:02  Harbour crew</text>
+<text x="0.0" y="31.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#b82cff">4e617bcfd015</text>
+<text x="117.6" y="31.5" textLength="252.0" lengthAdjust="spacingAndGlyphs" fill="#8a78ac">2026-12-25 12:29  Harbour crew</text>
 <text x="386.4" y="31.5" textLength="159.6" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">docs: write moon.md</text>
-<text x="0.0" y="49.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#b82cff">3b9e9699b602</text>
-<text x="117.6" y="49.5" textLength="252.0" lengthAdjust="spacingAndGlyphs" fill="#8a78ac">2026-12-25 07:02  Harbour crew</text>
+<text x="0.0" y="49.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#b82cff">4985756c058c</text>
+<text x="117.6" y="49.5" textLength="252.0" lengthAdjust="spacingAndGlyphs" fill="#8a78ac">2026-12-25 12:29  Harbour crew</text>
 <text x="386.4" y="49.5" textLength="201.6" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">docs: start the handbook</text>
 <rect x="0.0" y="72" width="1008.0" height="18" fill="#370d4d"/>
 <text x="0.0" y="85.5" textLength="126.0" lengthAdjust="spacingAndGlyphs" fill="#b82cff">harbour/moon.md</text>
-<text x="142.8" y="85.5" textLength="159.6" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">commit b8e39a88248d</text>
+<text x="142.8" y="85.5" textLength="159.6" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">commit 4e617bcfd015</text>
 <text x="0.0" y="103.5" textLength="252.0" lengthAdjust="spacingAndGlyphs" fill="#8a78ac">diff --git a/moon.md b/moon.md</text>
 <text x="0.0" y="121.5" textLength="243.6" lengthAdjust="spacingAndGlyphs" fill="#8a78ac">index 23db671..3c30def 100644</text>
 <text x="0.0" y="139.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#8a78ac">--- a/moon.md</text>
