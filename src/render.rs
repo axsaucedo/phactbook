@@ -2,9 +2,9 @@
 use crate::{
     base::Base,
     look::{Ink, Tone, Under, visible},
-    pages::{Page, To, text},
+    pages::{Page, To, options, text},
 };
-use pulldown_cmark::{Alignment, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{Alignment, Event, HeadingLevel, Parser, Tag, TagEnd};
 use ratatui::style::Modifier;
 use regex::Regex;
 use std::ops::Range;
@@ -174,11 +174,8 @@ pub fn render(base: &Base, page: &Page, width: usize, words: Option<&Regex>) -> 
     let whole = text(&page.raw);
     let source = whole.strip_prefix('\u{feff}').unwrap_or(&whole);
     d.breaks = source.match_indices('\n').map(|m| m.0).collect();
-    let mut opts = Options::ENABLE_TABLES | Options::ENABLE_FOOTNOTES | Options::ENABLE_YAML_STYLE_METADATA_BLOCKS;
-    opts |= Options::ENABLE_TASKLISTS | Options::ENABLE_STRIKETHROUGH;
-    opts.set(Options::ENABLE_WIKILINKS, base.links() == crate::base::Links::Wiki);
     let mut hidden = false;
-    for (event, range) in Parser::new_ext(source, opts).into_offset_iter() {
+    for (event, range) in Parser::new_ext(source, options(base.links() == crate::base::Links::Wiki)).into_offset_iter() {
         match event {
             Event::Start(Tag::MetadataBlock(_)) => hidden = true,
             Event::End(TagEnd::MetadataBlock(_)) => hidden = false,

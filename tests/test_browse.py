@@ -560,6 +560,16 @@ def test_a_title_stands_on_one_line_in_the_list(kb, open_):
     assert t.chosen(1) == "a b c d e f", t.text()
 
 
+@pytest.mark.spec  # GitHub's Markdown: [x] at the start of an item is a box that is ticked, and no link
+def test_a_ticked_item_does_not_shift_the_links(kb, open_):
+    kb("add", kb.base("b", {"p.md": "- [x] first [A](a.md)\n- [ ] ~~second~~ [C](c.md)\n\n[x]: README.md\n", "a.md": "# This is A\n", "c.md": "# This is C\n", "README.md": "# Readme\n"}, rules=""))
+    assert [link["page"] for link in kb.json("show", "b/p")["links"]] == ["b/a.md", "b/c.md"]
+    t = open_(kb, "open", "b/p")
+    for keys, name in (("n\r", "A"), ("\x0fn\r", "C")):
+        t.press(*keys)
+        assert t.page()[0] == f"This is {name}", t.text()
+
+
 @pytest.mark.rule
 def test_links_and_the_way_back(sea, open_):
     t = open_(sea, "open", "sea/index")

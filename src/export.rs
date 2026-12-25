@@ -4,10 +4,10 @@ use crate::{
     base::{Base, World, expand},
     joplin::{Report, Sheet, hex, millis, time},
     out,
-    pages::{Link, field, slug},
+    pages::{Link, field, options, slug},
     refused, wrong,
 };
-use pulldown_cmark::{Event, LinkType, Options, Parser, Tag};
+use pulldown_cmark::{Event, LinkType, Parser, Tag};
 use regex::Regex;
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -56,9 +56,7 @@ fn target(text: &str, mark: &str, target: &str) -> Option<Range<usize>> {
 /// The text with its links led to the exported notes, the links that lead out of the export, and whether it has wikilinks.
 fn relink(base: &Base, page: &str, text: &str, html: bool, ids: &HashMap<String, String>) -> (String, Vec<String>, bool) {
     let (mut found, mut outside, mut wiki) = (vec![], vec![], false);
-    let mut opts = Options::ENABLE_TABLES | Options::ENABLE_FOOTNOTES | Options::ENABLE_YAML_STYLE_METADATA_BLOCKS;
-    opts.set(Options::ENABLE_WIKILINKS, base.links() == crate::base::Links::Wiki);
-    let parser = Parser::new_ext(text, opts);
+    let parser = Parser::new_ext(text, options(base.links() == crate::base::Links::Wiki));
     let in_html = |range: Range<usize>| {
         let hits = JOPLIN_LINK.find_iter(&text[range.clone()]);
         hits.map(|m| (range.start + m.start()..range.start + m.end(), m.as_str().to_string())).collect::<Vec<_>>()
