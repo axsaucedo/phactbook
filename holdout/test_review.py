@@ -162,3 +162,28 @@ def test_the_way_out_of_an_edit_without_a_log_line(box, layout):
         got = sea.write(name, "# Again\n", log="- Again.")
         assert got["commit"] == sea.head() and sea.held(name) == b"# Again\n"
         sea.intact()
+
+
+@pytest.mark.live
+def test_undo_says_what_it_did(box):
+    """An added page goes, comes back and goes back in time. git says which commit was the last."""
+    sea = Sea(box)
+
+    def undo(page):
+        said = " ".join(sea.kb("undo", page).split())
+        assert "is committed" not in said.split("commit " + sea.head()[:7])[0], f"that is no news about the page: {said}"
+        assert re.search(r"kb undo", said), f"a second undo takes this back, and it says so: {said}"
+        return said
+
+    sea.add("reefs", "# Reefs\n", "- [Reefs](reefs.md)", "- Added reefs.")
+    assert re.search(r"\bis removed\b", undo("sea/reefs")) and sea.held("reefs.md") is None and not (sea.at / "reefs.md").exists()
+    assert re.search(r"\bis back\b", undo("sea/reefs")) and (sea.at / "reefs.md").read_text() == "# Reefs\n"
+    sea.write("sea/reefs", "# Reefs\n\nMore.\n", log="- More.")
+    for text in ("# Reefs\n", "# Reefs\n\nMore.\n"):  # The second one takes the first one back.
+        last = sea.head()
+        said = undo("sea/reefs")
+        assert (m := re.search(r"as it was before (?:commit )?([0-9a-f]{7,40})\b", said)) and last.startswith(m[1]), said
+        assert (sea.at / "reefs.md").read_text() == text
+    sea.git("rm", "-q", "tides.md"), sea.git("commit", "-qm", "by hand, without a word")
+    assert re.search(r"\bis back\b", undo("sea/tides.md")) and (sea.at / "tides.md").read_text() == FILES["tides.md"]
+    sea.intact()
