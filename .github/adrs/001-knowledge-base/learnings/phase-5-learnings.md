@@ -10,3 +10,6 @@
 - 2026-12-25. SQLite keeps bytes in a text column. A comparison after the import that reads through the same function as the import cannot see a value that both read wrongly.
 - 2026-12-25. git writes names that are not ASCII as codes, so a search for the name in its messages misses them. `rusqlite` puts the whole SQL statement into the text of an error.
 - 2026-12-25. Three times a commit message of this run said that a check had passed before anybody had read the result: once the orchestrator, twice the builder. The rule against it was in the brief each time after the first. A script that commits only on exit code 0 would do more than the rule.
+- 2026-12-25. Making the walkthrough found a fault that 966 checks had let through: on a terminal the export cut its own `joplin batch` commands in the middle of a long path. The checks had looked at them in a pipe only.
+- 2026-12-25. A reader who did not write the walkthrough followed it from a fresh clone. All 17 steps ran, and eight places needed a change. The worst: comments behind commands. An interactive zsh does not take `#` as a comment, so `make` was asked for a target named `#`.
+- 2026-12-25. `kb skill` promised `--json` for every command, and `kb open` refuses it. The first report already said that each promise of the skill text needs a check, and this one had none.
