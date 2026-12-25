@@ -47,7 +47,10 @@ def test_a_second_import_changes_nothing(box, harbor, still):
     before = tree(notes.at)
     # The base by its folder, the option in front, the profile from where one stands.
     got = Got(json.loads(box.kb("--json", "import", os.path.relpath(still.data, notes.at), ".", cwd=notes.at)))
-    assert got.commit is None and got.each()["same"] == len(harbor.raw["note"]) and got.reports == []
+    assert got.commit is None and got.each()["same"] == len(harbor.raw["note"])
+    # ADR-002: each live note without a notebook and each conflict is a report of its own, and nothing else is one. A conflict in the trash may be either.
+    named, live = {k for k in harbor.left if got.about(harbor.ids[k])}, {"lost", "orphan book", "conflict"}
+    assert live <= named <= live | {"bin conflict"} and len(got.reports) == len(named), got.reports
     after = tree(notes.at)
     assert {k: v for k, v in after.items() if "/.git" not in k} == {k: v for k, v in before.items() if "/.git" not in k}, "no page is written again"
     assert notes.head() == head and notes.clean()
