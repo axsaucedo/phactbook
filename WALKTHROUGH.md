@@ -20,10 +20,10 @@ Left out on purpose: sync, a remote backup, a phone app, a server, and any use o
 
 ## Set up
 
-You need Rust, git, [uv](https://docs.astral.sh/uv/), `jq` and `rg`. Steps 14 to 16 also need Node and Joplin's terminal client in `~/.joplin-bin`. All of this is on this Mac.
+You need Rust, git, [uv](https://docs.astral.sh/uv/), `jq` and `rg`. Steps 15 to 17 also need Node and Joplin's terminal client in `~/.joplin-bin`. All of this is on this Mac.
 
 ```sh
-git clone https://github.com/axsaucedo/knowledge-base.git kb-trial
+git clone git@github.com:axsaucedo/knowledge-base.git kb-trial
 cd kb-trial
 make setup                        # 1 second here; longer if the packages have to be downloaded
 make build                        # 1 minute 20 seconds
@@ -116,3 +116,39 @@ kb find rope
 
 - **Right:** one page, one commit, found again at once. It works from any folder in this shell. `a` does the same in the browser.
 - **Broken:** a refusal that does not say what to do next.
+
+### 6. See what is broken
+
+```sh
+kb check harbour
+```
+
+![One error, a link that leads nowhere, and three notes: a page without a grade, and a page that nothing leads to](docs/walkthrough/10-check.svg)
+
+*`kb check harbour`, on a terminal of 120 columns cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+
+`c` in the browser shows the same list, and `Enter` opens the page at the line.
+
+- **Right:** it finds the four faults that were planted: a dead link and a number without a grade in `storms.md`, and `buoy.md`, which the index does not lead to and nothing links to. The exit code is 1.
+- **Broken:** a missing fault, or one on a healthy page.
+
+### 7. Catch a rewritten log
+
+```sh
+sed -i '' 's/the tides and the moon/the tides/' tmp/demo/harbour/log.md
+git -C tmp/demo/harbour commit -qam 'tidy the log'
+kb check harbour
+```
+
+Then take it back:
+
+```sh
+git -C tmp/demo/harbour revert --no-edit HEAD
+```
+
+![A second error: the log may only grow, but one line is changed, with the commit that did it and the old line](docs/walkthrough/11-rewritten-log.svg)
+
+*`kb check harbour` after the bad commit, on a terminal of 120 columns cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+
+- **Right:** it names the commit and the line that was lost. After the revert the error is gone.
+- **Broken:** the log still counts as healthy after the bad commit, or as broken after the revert.
