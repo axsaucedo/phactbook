@@ -47,6 +47,7 @@ fn files(root: &Path) -> Res<(BTreeSet<String>, Option<Repo>)> {
     Ok((found, repo))
 }
 
+/// The pages among them.
 pub fn list(root: &Path) -> Res<(Vec<String>, Option<Repo>)> {
     let (mut found, repo) = files(root)?;
     // git lists deleted files and symbolic links too, and neither is a page.

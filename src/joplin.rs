@@ -656,7 +656,7 @@ fn discreet(f: Fail, dir: &Path, names: Option<&[String]>) -> Fail {
     }
     let landed = f.message.strip_prefix("the write landed as ").and_then(|m| m.split(',').next());
     let kind = match landed {
-        Some(commit) => format!("the write landed as {commit}, but its files are not in place yet. The next import finishes it"),
+        Some(commit) => format!("the write landed as {commit}, but its files are not in place yet"),
         None if hook => "a hook said no to the import".into(),
         None if f.message.starts_with("git ") => "git could not do its part of the import".into(),
         None => "a page or a folder stands in the way of the import".into(),
@@ -667,7 +667,8 @@ fn discreet(f: Fail, dir: &Path, names: Option<&[String]>) -> Fail {
         Ok(()) => format!("All of the message is in {}, since it may hold the title of a note", log.display()),
         Err(_) => "The rest is left out, since it may hold the title of a note".into(),
     };
-    Fail { message: format!("{kind}{system}. {more}"), ..f }
+    let next = if landed.is_some() { " The next import finishes it." } else { "" };
+    Fail { message: format!("{kind}{system}.{next} {more}"), ..f }
 }
 
 pub fn import(a: &Args) -> Res<i32> {
