@@ -85,12 +85,12 @@ In the browser press `/` and type `low water`. `Tab` changes to all bases, `Ente
 
 *`kb`, then `/low water`, on a terminal of 120 x 26 cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
 
-- **Right:** the list shrinks with every letter, and both words stand on every page in it.
+- **Right:** the list gets shorter as you type, and at the end both words stand on every page in it.
 - **Broken:** a page in the list that does not hold both words.
 
 ### 4. Edit in your own editor
 
-In the browser, on `Ferry timetable`, press `e`. Your editor opens at the line you were reading. Change `18:30` to `18:45`, save and quit. The last row asks for a line for the log and has one ready: press `Enter`.
+In the browser go back to `Ferry timetable` and press `e`. Your editor opens at the line that stands at the top of the column, here the first. Change `18:30` to `18:45`, save and quit. The last row asks for a line for the log and has one ready: press `Enter`.
 
 ![The changed page, and on the last row the question for the log line with a ready answer](docs/walkthrough/07-log-question.svg)
 
@@ -114,7 +114,7 @@ kb find rope
 
 ![The note is committed as a page of its own, and the search finds it](docs/walkthrough/09-note.svg)
 
-*the two commands above, on a terminal of 120 columns cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+*the two commands above, on a terminal of 120 columns. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
 
 - **Right:** one page, one commit, found again at once. It works from any folder in this shell. `a` does the same in the browser.
 - **Broken:** a refusal that does not say what to do next.
@@ -125,9 +125,9 @@ kb find rope
 kb check harbour
 ```
 
-![One error, a link that leads nowhere, and three notes: a page without a grade, and a page that nothing leads to](docs/walkthrough/10-check.svg)
+![One error, a link that leads nowhere, and three notes: a page without a grade, and a page that the index does not lead to and nothing links to](docs/walkthrough/10-check.svg)
 
-*`kb check harbour`, on a terminal of 120 columns cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+*`kb check harbour`, on a terminal of 120 columns. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
 
 `c` in the browser shows the same list, and `Enter` opens the page at the line.
 
@@ -150,7 +150,7 @@ git -C tmp/demo/harbour revert --no-edit HEAD
 
 ![A second error: the log may only grow, but one line is changed, with the commit that did it and the old line](docs/walkthrough/11-rewritten-log.svg)
 
-*`kb check harbour` after the bad commit, on a terminal of 120 columns cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+*`kb check harbour` after the bad commit, on a terminal of 120 columns. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
 
 - **Right:** it names the commit and the line that was lost. After the revert the error is gone.
 - **Broken:** the log still counts as healthy after the bad commit, or as broken after the revert.
@@ -164,9 +164,9 @@ rg -il gate tmp/demo/harbour
 
 ![kb finds two pages with their lines, and ripgrep names the same two files below](docs/walkthrough/12-find.svg)
 
-*both commands, one after the other, on a terminal of 120 columns cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+*both commands, one after the other, on a terminal of 120 columns. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
 
-- **Right:** both name the same pages. Several words find the pages that hold all of them, in any letter case.
+- **Right:** both name the same pages, in any order. Several words find the pages that hold all of them, in any letter case.
 - **Broken:** ripgrep names a page that `kb` does not.
 
 ### 9. Read as an agent does
@@ -177,9 +177,9 @@ kb show harbour/moon --json
 
 ![JSON with the text of the page, its version, one link and three backlinks](docs/walkthrough/13-show-json.svg)
 
-*`kb show harbour/moon --json`, on a terminal of 120 columns cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+*`kb show harbour/moon --json`, on a terminal of 120 columns. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
 
-- **Right:** plain JSON without colours, also in a terminal. `kb bases`, `kb pages harbour` and every other command take `--json` too, and `kb skill` prints what an agent has to know.
+- **Right:** plain JSON without colours, also in a terminal. `kb bases`, `kb pages harbour` and every other command but the browser take `--json` too, and `kb skill` prints what an agent has to know.
 - **Broken:** `kb show harbour/moon --json | jq .` complains.
 
 ### 10. Write in one step
@@ -195,7 +195,7 @@ git -C tmp/demo/harbour show --stat --format=%s
 
 ![The page is committed, and git shows one commit with the page and the log](docs/walkthrough/14-write.svg)
 
-*the last two commands, on a terminal of 120 columns cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+*the last two commands, on a terminal of 120 columns. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
 
 - **Right:** one commit with both files, and `git -C tmp/demo/harbour status --short` prints nothing.
 - **Broken:** a commit with only one of the two files.
@@ -210,7 +210,7 @@ kb write harbour/moon --read "$V" --log '- Named the neap tide.' < tmp/demo/moon
 
 ![kb says that moon.md changed since it was read, and the exit code is 3](docs/walkthrough/15-refused.svg)
 
-*the command above, on a terminal of 120 columns cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+*the command above, on a terminal of 120 columns. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
 
 - **Right:** exit 3, and nothing has changed.
 - **Broken:** a second commit.
@@ -225,11 +225,11 @@ kb undo harbour/moon
 
 ![Two commits of the page, and the difference that the last one made](docs/walkthrough/16-history.svg)
 
-*`kb history` and `kb diff`, on a terminal of 120 columns cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+*`kb history` and `kb diff`, on a terminal of 120 columns. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
 
 ![The page is as it was before the commit, and a second undo takes that back](docs/walkthrough/17-undo.svg)
 
-*`kb undo harbour/moon`, on a terminal of 120 columns cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+*`kb undo harbour/moon`, on a terminal of 120 columns. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
 
 - **Right:** the line about the neap tide is gone, the log has gained a line instead of losing one, and a second `kb undo harbour/moon` brings the text back.
 - **Broken:** the log is shorter than before.
@@ -242,7 +242,7 @@ kb add tmp/demo/boatyard
 
 ![The proposed rules for a folder nobody described, with the counts behind each of them](docs/walkthrough/18-proposal.svg)
 
-*`kb add tmp/demo/boatyard`, on a terminal of 120 columns cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+*`kb add tmp/demo/boatyard`, on a terminal of 120 columns. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
 
 `--accept` keeps the rules in the settings of `kb` and leaves the folder alone. `--accept --own` writes them into the folder as `kb.toml` and commits that. Only then does `kb` write there.
 
@@ -261,7 +261,7 @@ kb check harbour
 
 ![The commit is on the branch agent. The check has no error there, and still one error in the main folder](docs/walkthrough/19-agent.svg)
 
-*the write and both checks, on a terminal of 120 columns cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+*the write and both checks, on a terminal of 120 columns. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
 
 - **Right:** the commit is on the branch `agent`. The dead link is healed there, and your own folder still has it.
 - **Broken:** the commit says `on main`.
@@ -278,14 +278,14 @@ kb
 
 ![Nine notes: seven are pages now, one was in the trash, and one has no notebook. The one without a notebook is named](docs/walkthrough/20-import.svg)
 
-*`kb import tmp/demo/joplin/profile notes`, on a terminal of 120 columns cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+*`kb import tmp/demo/joplin/profile notes`, on a terminal of 120 columns. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
 
-- **Right:** the counts add up to nine, and what was left out is named. In the browser the notes stand under `notes`, with your notebooks as folders. The empty notebook is a mark of the demo.
+- **Right:** the counts add up to nine, and what was left out is named. In the browser the notes stand under `notes`, with your notebooks as folders. A finished to-do, here `Pay the mooring`, stands under `archive`. The line `1 x notebook without notes` is expected: the demo makes an empty one.
 - **Broken:** the numbers do not add up, or a note is missing and nothing says so.
 
 ### 16. Import again after changes on both sides
 
-Joplin changes two notes, and you change one of the same two. Add a word to the page and save:
+Joplin changes two notes, and you change one of the same two. The page opens with a header between two lines of `---`. Add a word below it and save:
 
 ```sh
 uv run --locked python docs/walkthrough/joplin.py change
@@ -295,7 +295,7 @@ kb import tmp/demo/joplin/profile notes
 
 ![One note is taken over, five are the same, and one changed on both sides: yours stays and the version of Joplin has a page of its own](docs/walkthrough/21-import-again.svg)
 
-*the second `kb import`, on a terminal of 120 columns cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+*the second `kb import`, on a terminal of 120 columns. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
 
 - **Right:** your text stays, and Joplin's version lies beside it under the name that the report gives.
 - **Broken:** your word is gone.
@@ -311,13 +311,13 @@ uv run --locked python docs/walkthrough/joplin.py back
 
 ![Eight notes in four notebooks, and three ways to take them into Joplin](docs/walkthrough/22-export.svg)
 
-*`kb export notes tmp/demo/back`, on a terminal of 120 columns cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+*`kb export notes tmp/demo/back`, on a terminal of 120 columns. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
 
 ![The eight notes in Joplin, under one new notebook, each in its old notebook](docs/walkthrough/23-back-in-joplin.svg)
 
-*the last command, which reads the notes from the new Joplin profile, on a terminal of 120 columns cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+*the last command, which reads the notes from the new Joplin profile, on a terminal of 120 columns. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
 
-- **Right:** Joplin has eight notes with their notebooks, and "Work & Play!" has its exact name back.
+- **Right:** Joplin has eight notes with their notebooks, plus one for each further thought you wrote down in step 5, and "Work & Play!" has its exact name back.
 - **Broken:** fewer than eight notes, or all of them in one notebook.
 
 ## Try it on your own things
@@ -350,7 +350,7 @@ The path is the folder that holds `database.sqlite`. The import reads it and wri
 
 - **Sync, a phone and a remote backup.** Your notes are as safe as this Mac and its backups.
 - **Attachments, tags, revisions and the order of notes** stay in Joplin. The import counts what it leaves.
-- **The browser cannot make a page, rename one or delete one.** `kb write --new` makes a page. For the rest use git.
+- **The browser cannot make a page, except for a thought with `a`, and it cannot rename or delete one.** `kb write --new` makes a page. For the rest use git.
 - **A wide table in a narrow window** has straight columns but breaks words in the middle.
 - **Text that another program saves while your editor is open** on the same page is committed with yours, if your editor keeps it.
 - **Linux and editors other than Neovim** were never tried.
