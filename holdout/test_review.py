@@ -334,4 +334,4 @@ def test_small_answers(box, sit):
         right(f"{where} turns nothing", not any(c in text for c in turn.values()))
     right("each mark of a page is shown escaped", all(f"{n:x}" in drawn["show sea/turn"].lower() and f"{n:x}" in t.text().lower() for n in turn))
     right("and those of a title and of a name", "202e" in drawn["pages"].lower() and "2066" in drawn["pages"].lower())
-    assert wrong == []
+    assert not wrong, "\n".join(wrong)
