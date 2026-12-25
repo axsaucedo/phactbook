@@ -352,6 +352,33 @@ def test_edits_on_both_sides_and_a_second_import(running, two):
 
 
 @live
+def test_a_page_whose_id_was_rewritten_keeps_its_words(running, two):
+    kb, root, work, home, n, add = two
+    names = ("double", "single", "broken", "quoted key", "kept", "ours, then gone", "gone")
+    add(*names)
+    settle(running.p)
+    take(kb, running.p)
+    at = {t: root / pages(root)[0][i] for t, i in n.items()}
+    start = tree(root)
+    for t, old, new in (("double", "joplin_id: {}", 'joplin_id: "{}"'), ("single", "joplin_id: {}", "joplin_id: '{}'"), ("broken", "joplin_id: {}", "joplin_id:\n  - {}"),
+                        ("quoted key", "joplin_id: {}", '"joplin_id": {}')):
+        edit(at[t], old.format(n[t]).encode(), new.format(n[t]).encode())
+    for t in ("double", "single", "ours, then gone"):
+        edit(at[t], f"first {SECRET}".encode(), b"my own words")
+    kb.commit(root)
+    for t in ("ours, then gone", "gone"):
+        running.api("DELETE", f"/notes/{n[t]}")
+    settle(running.p)
+    said = take(kb, running.p)
+    reported = {r["page"]: r["message"] for r in said["reports"] if r["page"]}
+    P = lambda t: "notes/" + str(at[t].relative_to(root))
+    assert (said["sum"]["ours"], said["sum"]["new"], said["counts"]["gone"]) == (2, 2, 2) and set(reported) == {P(t) for t in names[2:4] + names[5:]}
+    assert all("joplin_id" in reported[P(t)] for t in ("broken", "quoted key"))
+    assert "elete it" in reported[P("gone")] and "elete it" not in reported[P("ours, then gone")] and "changed here" in reported[P("ours, then gone")]
+    assert all((root / f).exists() for f in start)
+
+
+@live
 @pytest.mark.parametrize("at", ["before the hooks", "journal written", "branch moved", "page half written", "page written", "staging in place"])
 def test_a_kill_in_the_middle_of_an_import(running, two, at):
     """It adds, changes and moves pages when it dies. A repeat ends in the same files as an import that nobody disturbed."""

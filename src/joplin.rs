@@ -155,7 +155,6 @@ impl Sheet {
                         // A person may write a title by hand, without quotes. That is no change.
                         "title" | "author" | "source" => plain(v).map_or(v.into(), |t| out::quoted(&t)),
                         "notebook" => serde_json::from_str(v).map_or(v.into(), |names: Vec<String>| list(&names)),
-                        "joplin_id" | "joplin_version_of" | "joplin_seen" => v.into(),
                         "todo" if bare(v).eq_ignore_ascii_case("true") => "true".into(),
                         _ => bare(v).into(),
                     };
@@ -426,7 +425,13 @@ fn compare(base: &Base, head: &str, p: &Profile, with_exported: bool) -> Res<Don
     let versions = git::versions(top, &pages.iter().map(|p| base.in_repo(p)).collect::<Vec<_>>())?;
     let id = |page: &str| Some(format!("{}/{page}", base.name));
     for (page, version) in pages.into_iter().zip(versions) {
-        let Some(sheet) = fs::read(base.root.join(page)).ok().and_then(|raw| Sheet::parse(&raw)) else { continue };
+        let Some(sheet) = fs::read(base.root.join(page)).ok().and_then(|raw| Sheet::read(&raw)) else { continue };
+        let is_id = |id: &str| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit());
+        if sheet.get("joplin_id").map_or_else(|| sheet.own() && sheet.extra.iter().any(|l| l.contains("joplin_id")), |id| !is_id(id)) {
+            let message = "has a joplin_id that kb cannot read, so its note counts as one without a page. Write it as one line, joplin_id: ID";
+            done.reports.push(Report { page: id(page), message: message.into() });
+            continue;
+        }
         let seen = sheet.get("joplin_seen").unwrap_or_default().to_string();
         if let Some(note) = sheet.get("joplin_id").map(String::from) {
             if let Some((first, ..)) = mine.get(&note) {
@@ -533,12 +538,15 @@ fn compare(base: &Base, head: &str, p: &Profile, with_exported: bool) -> Res<Don
         *done.counts.entry(what).or_default() += 1;
     }
 
-    let mut left: Vec<&String> = mine.iter().filter(|(note, _)| !normal.contains(&note[..])).map(|(_, (page, ..))| page).collect();
+    let left = mine.iter().filter(|(note, _)| !normal.contains(&note[..]));
+    let mut left: Vec<_> = left.map(|(_, (page, _, sheet))| (page, sheet.get("joplin_seen") == Some(&sheet.seen()))).collect();
     left.sort();
     done.counts.insert("gone", left.len());
-    let message =
-        "its note is no longer in Joplin, or is in the trash, a conflict or encrypted there. The page stays. Delete it if you do not want it";
-    done.reports.extend(left.into_iter().map(|page| Report { page: id(page), message: message.into() }));
+    done.reports.extend(left.into_iter().map(|(page, same)| {
+        let why = "its note is no longer in Joplin, or is in the trash, a conflict or encrypted there. The page stays.";
+        let what = if same { "Delete it if you do not want it" } else { "It was changed here, and what was changed may stand nowhere else" };
+        Report { page: id(page), message: format!("{why} {what}") }
+    }));
     // Without this git may change line ends, by the settings of whoever clones.
     let path = base.root.join(".gitattributes");
     let there = fs::read(&path).ok();
