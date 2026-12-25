@@ -302,13 +302,13 @@ def test_a_thought_without_a_place_for_it(kb, open_):
     assert "kb add PATH" in t.text()
     t.press("a", "e")
     t.press("a")
-    assert "kb add --notes PATH" in t.status
+    assert "kb add --notes" in t.status
     t.press("x")
     assert "x" not in t.status.split("read")[0]
     kb("add", kb.base("sea", SEA, rules=""))
     t = open_(kb, cols=80)
     t.press("a")
-    assert "kb add --notes PATH" in t.status
+    assert "kb add --notes" in t.status
 
 
 @pytest.mark.live
@@ -558,6 +558,26 @@ def test_a_title_stands_on_one_line_in_the_list(kb, open_):
     t = open_(kb)
     t.press("l")
     assert t.chosen(1) == "a b c d e f", t.text()
+
+
+@pytest.mark.spec  # GitHub's Markdown: [x] at the start of an item is a box that is ticked, and no link
+def test_a_ticked_item_does_not_shift_the_links(kb, open_):
+    kb("add", kb.base("b", {"p.md": "- [x] first [A](a.md)\n- [ ] ~~second~~ [C](c.md)\n\n[x]: README.md\n", "a.md": "# This is A\n", "c.md": "# This is C\n", "README.md": "# Readme\n"}, rules=""))
+    assert [link["page"] for link in kb.json("show", "b/p")["links"]] == ["b/a.md", "b/c.md"]
+    t = open_(kb, "open", "b/p")
+    for keys, name in (("n\r", "A"), ("\x0fn\r", "C")):
+        t.press(*keys)
+        assert t.page()[0] == f"This is {name}", t.text()
+
+
+@pytest.mark.rule
+def test_marks_that_turn_the_writing_are_shown_in_every_column(kb, open_):
+    marks = [chr(n) for n in (*range(0x202A, 0x202F), *range(0x2066, 0x206A))]
+    kb("add", kb.base("b", {f"d{m}x/{n}.md": f"# T{m}t\n\nbody {m} text\n" for n, m in enumerate(marks)}, rules=""))
+    t = open_(kb, "open", f"b/d{marks[0]}x/0.md", cols=160, rows=40)
+    code = f"\\u{{{ord(marks[0]):x}}}"
+    assert f"body {code} text" in t.page() and any(f"T{code}t" in row for row in t.rows(1)) and any(f"d{code}x" in row for row in t.rows(0)), t.text()
+    assert not [m for m in marks if m.encode() in t.raw]
 
 
 @pytest.mark.rule

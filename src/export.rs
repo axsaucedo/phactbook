@@ -4,10 +4,10 @@ use crate::{
     base::{Base, World, expand},
     joplin::{Report, Sheet, hex, millis, time},
     out,
-    pages::{Link, field, slug},
+    pages::{Link, field, options, slug},
     refused, wrong,
 };
-use pulldown_cmark::{Event, LinkType, Options, Parser, Tag};
+use pulldown_cmark::{Event, LinkType, Parser, Tag};
 use regex::Regex;
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -56,9 +56,7 @@ fn target(text: &str, mark: &str, target: &str) -> Option<Range<usize>> {
 /// The text with its links led to the exported notes, the links that lead out of the export, and whether it has wikilinks.
 fn relink(base: &Base, page: &str, text: &str, html: bool, ids: &HashMap<String, String>) -> (String, Vec<String>, bool) {
     let (mut found, mut outside, mut wiki) = (vec![], vec![], false);
-    let mut opts = Options::ENABLE_TABLES | Options::ENABLE_FOOTNOTES | Options::ENABLE_YAML_STYLE_METADATA_BLOCKS;
-    opts.set(Options::ENABLE_WIKILINKS, base.links() == crate::base::Links::Wiki);
-    let parser = Parser::new_ext(text, opts);
+    let parser = Parser::new_ext(text, options(base.links() == crate::base::Links::Wiki));
     let in_html = |range: Range<usize>| {
         let hits = JOPLIN_LINK.find_iter(&text[range.clone()]);
         hits.map(|m| (range.start + m.start()..range.start + m.end(), m.as_str().to_string())).collect::<Vec<_>>()
@@ -151,14 +149,15 @@ pub fn export(a: &Args) -> Res<i32> {
     // The notebooks of the imported pages in a folder, or None when they do not agree on one.
     let mut beside: HashMap<String, Option<Vec<String>>> = HashMap::new();
     for page in base.read_all() {
-        let sheet = Sheet::parse(&page.raw);
-        if let Some(names) = sheet.as_ref().and_then(|s| notebooks(&page.path, s)) {
+        let sheet = Sheet::read(&page.raw);
+        let theirs = sheet.as_ref().filter(|s| !s.own());
+        if let Some(names) = theirs.and_then(|s| notebooks(&page.path, s)) {
             let known = beside.entry(below(&page.path).into()).or_insert(Some(names.clone()));
             known.take_if(|k| *k != names);
         }
-        if sheet.as_ref().is_some_and(|s| s.get("joplin_id").is_none()) {
+        if theirs.is_some_and(|s| s.get("joplin_id").is_none()) {
             *counts.entry("versions").or_default() += 1;
-        } else if a.has("--changed") && sheet.as_ref().is_some_and(|s| s.get("joplin_seen") == Some(&s.seen())) {
+        } else if a.has("--changed") && theirs.is_some_and(|s| s.get("joplin_seen") == Some(&s.seen())) {
             *counts.entry("unchanged").or_default() += 1;
         } else if page.unread.is_some() || std::str::from_utf8(&page.raw).is_err() {
             report(&page.path, "is not UTF-8 text, so it is left out".into());
@@ -173,7 +172,8 @@ pub fn export(a: &Args) -> Res<i32> {
     for (page, sheet) in &chosen {
         let raw = String::from_utf8_lossy(&page.raw);
         let body = sheet.as_ref().map_or(raw.clone(), |s| String::from_utf8_lossy(&s.body));
-        let title = sheet.as_ref().map_or(page.title.clone(), |s| s.text("title"));
+        let theirs = sheet.as_ref().filter(|s| !s.own());
+        let title = theirs.map_or(page.title.clone(), |s| s.text("title"));
         let get = |name: &str| sheet.as_ref().and_then(|s| s.get(name)).unwrap_or_default();
         let (body, outside, wiki) = relink(&base, &page.path, &body, get("markup") == "2", &ids);
         wikis += wiki as usize;
@@ -190,13 +190,14 @@ pub fn export(a: &Args) -> Res<i32> {
 
         let mut path = vec![root.clone()];
         let folder = below(&page.path);
-        let named = sheet.as_ref().map_or_else(|| beside.get(folder).cloned().flatten(), |s| notebooks(&page.path, s));
+        let named = sheet.as_ref().and_then(|s| notebooks(&page.path, s));
+        let named = named.or_else(|| beside.get(folder).filter(|_| theirs.is_none()).cloned().flatten());
         path.extend(named.unwrap_or_else(|| folder.split('/').filter(|f| !f.is_empty()).map(String::from).collect()));
         for n in 1..=path.len() {
             books.insert(path[..n].to_vec());
         }
         let mut when = |name: &str| {
-            let text = field(&page.front, name)?;
+            let text = sheet.as_ref().and_then(|_| field(&page.front, name))?;
             let ms = millis(&text);
             if ms.is_none() {
                 report(&page.path, format!("has a time in {name} that cannot be read, so the note gets none, or that of the export"));

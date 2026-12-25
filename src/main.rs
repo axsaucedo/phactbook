@@ -265,10 +265,11 @@ fn skill(a: &Args) -> Res<i32> {
 
 fn bases(a: &Args) -> Res<i32> {
     let mut rows = vec![];
-    for e in Config::load()?.bases {
-        let rules = base::rules(&e.dir(), e.rules.as_ref()).map_err(|f| out::say(Tone::Error, &format!("{}: {}", e.name, f.message))).ok();
+    let world = World::new()?;
+    for (p, e) in world.all().iter().zip(&world.config.bases) {
+        let rules = base::rules(&p.root, e.rules.as_ref()).map_err(|f| out::say(Tone::Error, &format!("{}: {}", e.name, f.message))).ok();
         let (rules, own) = rules.map_or((None, false), |(r, own)| (Some(r), own));
-        rows.push(out::BaseRow { path: e.dir().to_string_lossy().into(), name: e.name, own, notes: e.notes, rules });
+        rows.push(out::BaseRow { path: p.root.to_string_lossy().into(), name: e.name.clone(), own, notes: e.notes, rules });
     }
     out::bases(&rows, a.json);
     Ok(0)
@@ -296,7 +297,7 @@ pub fn over(bases: &[String], mut each: impl FnMut(base::Base) -> Res<()>) -> Re
     let world = World::new()?;
     let places = world.chosen(bases)?;
     if places.is_empty() {
-        out::say(Tone::Note, "no base is registered. 'kb add PATH' registers one");
+        out::say(Tone::Note, out::NO_BASE);
     }
     let mut failed: Vec<Fail> = places.iter().filter_map(|p| world.load(p).and_then(&mut each).err()).collect();
     // With nothing read at all there is no answer, and standard output stays empty.

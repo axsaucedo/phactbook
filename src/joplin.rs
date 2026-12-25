@@ -6,7 +6,7 @@ use crate::{
     git, out,
     pages::{slug, walk},
     refused,
-    write::{Change, Plan, land, repair},
+    write::{Change, Plan, land},
     wrong,
 };
 use rusqlite::{Connection, OpenFlags, types::Value};
@@ -86,17 +86,27 @@ impl Sheet {
 
     /// Reads a page, or gives None when it has no mark of Joplin.
     pub fn parse(raw: &[u8]) -> Option<Sheet> {
+        Sheet::read(raw).filter(|s| !s.own())
+    }
+
+    /// Whether the page never was in Joplin.
+    pub fn own(&self) -> bool {
+        self.get("joplin_id").or(self.get("joplin_version_of")).is_none()
+    }
+
+    /// Reads any page with front matter. Text between two rules, without a key, is no front matter.
+    pub fn read(raw: &[u8]) -> Option<Sheet> {
         let raw = raw.strip_prefix(b"\xef\xbb\xbf").unwrap_or(raw);
         let (mut sheet, mut at, mut last) = (Sheet::default(), 0, None);
         for (i, line) in raw.split_inclusive(|b| *b == b'\n').enumerate() {
             at += line.len();
             let line = String::from_utf8_lossy(line).trim_end_matches(['\n', '\r']).to_string();
-            match (i, &line[..]) {
+            match (i, line.trim_end()) {
                 (0, "---") => continue,
-                (0, _) => return None,
-                (_, "---") => {
+                (0, _) | (1, "") => return None,
+                (_, "---" | "...") => {
                     sheet.body = raw[at..].to_vec();
-                    return Some(sheet).filter(|s| s.get("joplin_id").or(s.get("joplin_version_of")).is_some());
+                    return Some(sheet).filter(|s| !s.fields.is_empty() || s.extra.iter().any(|l| l.contains(':')));
                 }
                 _ => {}
             }
@@ -400,11 +410,13 @@ fn compare(base: &Base, head: &str, p: &Profile, with_exported: bool) -> Res<Don
     for (i, note) in p.notes.iter().enumerate() {
         let id_of = note.text("id");
         let known = known.get(id_of);
-        let place = place(note, &p.books).and_then(|names| {
-            let copy = (note.text("source_application") == "kb") && !with_exported && known.is_none() && !mine.contains_key(id_of);
-            if copy { Err("from_kb") } else { Ok(names) }
-        });
-        let notebook = match place {
+        if note.text("source_application") == "kb" && !with_exported {
+            // Its page, if there is one, is not gone.
+            normal.insert(id_of);
+            *done.counts.entry("from_kb").or_default() += 1;
+            continue;
+        }
+        let notebook = match place(note, &p.books) {
             Err(what) => {
                 *done.counts.entry(what).or_default() += 1;
                 continue;
@@ -419,7 +431,7 @@ fn compare(base: &Base, head: &str, p: &Profile, with_exported: bool) -> Res<Don
         version.fields.remove(&key("joplin_id"));
         version.set("joplin_version_of", id_of);
         let mut put = |path: &str, old: Option<String>, new: Option<Vec<u8>>, row: bool| {
-            done.changes.push(Change { path: base.in_repo(path), old, new, saved: false });
+            done.changes.push(Change { path: base.in_repo(path), old, new, saved: false, runs: false });
             if row {
                 done.wrote.push((path.into(), i, notebook.clone()));
             }
@@ -497,7 +509,7 @@ fn compare(base: &Base, head: &str, p: &Profile, with_exported: bool) -> Res<Don
             text.push(b'\n');
         }
         text.extend(format!("{ATTRIBUTES}\n").bytes());
-        done.changes.push(Change { path: base.in_repo(".gitattributes"), old, new: Some(text), saved: false });
+        done.changes.push(Change { path: base.in_repo(".gitattributes"), old, new: Some(text), saved: false, runs: false });
     }
     Ok(done)
 }
@@ -505,7 +517,7 @@ fn compare(base: &Base, head: &str, p: &Profile, with_exported: bool) -> Res<Don
 pub fn import(a: &Args) -> Res<i32> {
     let world = World::new()?;
     let place = world.base(&a.words[1])?;
-    repair(&place.root)?;
+    world.heal(&place)?;
     let base = world.load(&place)?;
     let repo = ours(&base)?;
     if base.rules.log.is_some() || base.rules.index.is_some() {

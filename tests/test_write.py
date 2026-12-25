@@ -659,3 +659,85 @@ def test_a_write_costs_the_same_number_of_git_calls_beside_many_pages(kb):
     w.run(*NEW, env={"GIT_TRACE2_EVENT": str(trace)})
     calls = sum('"event":"start"' in row for row in trace.read_text().splitlines())
     assert calls <= 40, calls
+
+
+def modes(w, *names):
+    """What the commit, the staging area and the disk say. git's mode has the executable bit and no other."""
+    rows = [dict(reversed(r.split("\t")) for r in w.git(*call).splitlines()) for call in (["ls-tree", "-r", "HEAD"], ["ls-files", "-s"])]
+    return {n: (*(r[w.prefix + n][:6] for r in rows), oct((w.root / n).stat().st_mode & 0o777)) for n in names}
+
+
+@live
+@pytest.mark.parametrize("sub", ["", "docs/kb/"])
+def test_a_write_keeps_the_mode_of_every_file(kb, sub):
+    w, names = make(kb, sub=sub), ("a.md", "index.md", "log.md")
+    for n in names:
+        (w.root / n).chmod(0o755)
+    (w.root / "b.md").chmod(0o700)
+    w.git("commit", "-qam", "modes")
+    keeps = {n: ("100755", "100755", "0o755") for n in names} | {"b.md": ("100755", "100755", "0o700")}
+    for n in range(2):  # the second write was refused, since the first had left a change behind
+        w.run("write", "w/a.md", "--read", w.version("a.md"), "--index", f"- [A](a.md) {n}", "--log", f"- {n}", body=f"{n}\n")
+        assert modes(w, *keeps) == keeps and w.git("status", "--porcelain") == ""
+    w.run("edit", "w/b.md", "--log", "- by hand", env={"VISUAL": "sh -c 'echo more >> \"$1\"' x"})
+    w.run("undo", "w/a.md")
+    assert modes(w, *keeps) == keeps and w.git("status", "--porcelain") == ""
+    w.git("rm", "-q", w.root / "a.md")
+    w.git("commit", "-qm", "gone")
+    w.run("undo", "w/a.md")
+    assert modes(w, *keeps) == keeps and w.git("status", "--porcelain") == ""  # it comes back as it was
+    w.run(*NEW)
+    assert modes(w, "new.md") == {"new.md": ("100644", "100644", "0o644")}
+    w.sound()
+
+
+@live
+def test_a_mode_that_somebody_changed_and_did_not_commit_stays_theirs(w):
+    (w.root / "index.md").chmod(0o755)
+    w.run(*NEW)
+    assert modes(w, "index.md") == {"index.md": ("100644", "100644", "0o755")} and w.git("status", "--porcelain") == " M index.md\n"
+
+
+@live
+def test_a_killed_write_keeps_the_mode_too(w):
+    (w.root / "a.md").chmod(0o755)
+    w.git("commit", "-qam", "modes")
+    w.kill("write", "w/a.md", "--read", w.version("a.md"), "--log", "- x", at="branch moved")
+    w.run("write", "w/b.md", "--read", w.version("b.md"), "--log", "- y")
+    assert modes(w, "a.md") == {"a.md": ("100755", "100755", "0o755")} and w.git("status", "--porcelain") == ""
+
+
+@live
+def test_a_name_that_git_could_read_as_a_stage(w):
+    line = "- [One](1:x.md)"
+    w.run("write", "w/1:x.md", "--new", "--index", line, "--log", "- one", body="one\n")
+    w.run("write", "w/1:x.md", "--read", w.version("1:x.md"), "--log", "- two", body="two\n")
+    assert w.head("1:x.md") == "two\n" and line in w.head("index.md")
+    w.run("edit", "w/1:x.md", "--log", "- three", env={"VISUAL": "sh -c 'echo three >> \"$1\"' x"})
+    w.run("undo", "w/1:x.md")
+    assert w.head("1:x.md") == "two\n" and "+three" in w.run("diff", "w/1:x.md", w.git("rev-parse", "HEAD~1").strip())["diff"]
+    w.sound()
+
+
+@live
+def test_a_page_behind_a_linked_folder_is_no_page(kb):
+    w = make(kb, files={**FILES, "d/p.md": "# In\n", "e/q.md": "# Inside\n", "f/q.md": "# Inside\n"})
+    out = kb.folder / "out"
+    put(out / "p.md", "# Outside moonstone\n\n[x](gone.md)\n")
+    put(out / "log.md", "- start\n")
+    for name, to in (("d", out), ("f", "e")):
+        (w.root / name / ("p.md" if name == "d" else "q.md")).unlink()
+        (w.root / name).rmdir()
+        (w.root / name).symlink_to(to)
+    pages = [p["path"] for p in kb.json("pages", "w")]
+    assert "d/p.md" not in pages and "f/q.md" in pages  # the second link stays in the base
+    assert kb("find", "moonstone", code=1).out == "" and [f for f in kb.json("check", "w", code=None) if f["file"].startswith("d/")] == []
+    before, was = w.head(ref="HEAD", page="d/p.md"), (out / "p.md").read_text()
+    version = kb.git(out.parent, "hash-object", out / "p.md").strip()
+    for call in (["show"], ["edit", "--log", "- x"], ["history"], ["diff"], ["undo"], ["write", "--read", version, "--log", "- x"], ["open"]):
+        r = kb(call[0], "w/d/p", *call[1:], code=None, env={"VISUAL": "sh -c 'echo EDITED >> \"$1\"' x"})
+        assert r.returncode in (2, 3) and r.out == "", (call, r.returncode, r.out)
+        assert w.run("write", "w/d/new.md", "--new", "--index", "- [N](d/new.md)", "--log", "- n", code=3)
+    assert (out / "p.md").read_text() == was and sorted(os.listdir(out)) == ["log.md", "p.md"] and w.head("d/p.md") == before
+    put(w.root / "kb.toml", 'log = "d/log.md"\n')
+    assert "d/log.md" in kb("check", "w", code=2).err

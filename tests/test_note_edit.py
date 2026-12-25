@@ -40,7 +40,7 @@ def test_the_names_of_notes(kb, notes):
 
 
 def test_without_a_place_for_notes(kb):
-    assert "kb add --notes PATH" in kb("note", "x", code=3).err
+    assert "kb add --notes" in kb("note", "x", code=3).err
     kb("add", kb.base("read", {"a.md": ""}), "--accept", "--notes")
     kb("note", "x", code=3)
 

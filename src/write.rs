@@ -21,6 +21,8 @@ pub struct Change {
     pub new: Option<Vec<u8>>,
     /// The new text is on disk already, because an editor saved it there.
     pub saved: bool,
+    /// A file that comes back with its executable bit. All others keep the mode they have.
+    pub runs: bool,
 }
 
 /// One line that changes in a file which others may have changed too. It is made in HEAD's text, in the staged one and on disk.
@@ -279,7 +281,7 @@ impl Store {
         }
 
         let from = if head.is_empty() { "HEAD" } else { head };
-        let names: Vec<String> = paths.iter().flat_map(|p| [format!("{from}:{p}"), format!(":{p}")]).collect();
+        let names: Vec<String> = paths.iter().flat_map(|p| [format!("{from}:{p}"), format!(":0:{p}")]).collect();
         let stored = git::blobs(&self.repo.top, &names, Some(&ours))?;
         let disk = changes.iter().map(|c| read(&self.disk(&c.path))).collect::<Res<Vec<_>>>()?;
         self.free(&changes, &stored, &disk)?;
@@ -300,9 +302,22 @@ impl Store {
         let (dir, all) = (self.repo.dir.to_string_lossy(), paths.iter().map(|p| format!("{p}\0")).collect::<String>());
         let args = ["--git-dir", &dir, "--work-tree", ".", "update-index", "-z", "--add", "--remove", "--stdin"];
         git::good(git::start(&tree, &args, Ok(all.as_bytes()), Some(&mine))?, &args[4..])?;
-        let new = self.git(&["write-tree"], None, Some(&mine))?;
+        let mut new = self.git(&["write-tree"], None, Some(&mine))?;
         let old = if head.is_empty() { self.git(&["hash-object", "-w", "-t", "tree", "--stdin"], Some(b""), None)? } else { head.into() };
-        let raw = self.git(&["diff-tree", "-r", "-z", "--raw", "--no-renames", &old, &new], None, None)?;
+        let changed = |new: &str| self.git(&["diff-tree", "-r", "-z", "--raw", "--no-renames", &old, new], None, None);
+        let mut raw = changed(&new)?;
+        // The files in that folder are new and have no executable bit, so it is given back to those that had it.
+        let runs = |path: &str| changes.iter().any(|c| c.runs && c.path == path);
+        let row = |f: &[&str]| {
+            let part: Vec<&str> = f[0].split(' ').collect();
+            (part[1] == "100644" && (part[0] == ":100755" || runs(f[1]))).then(|| format!("100755 {}\t{}\0", part[3], f[1]))
+        };
+        let rows: String = raw.split('\0').collect::<Vec<_>>().chunks_exact(2).filter_map(row).collect();
+        if !rows.is_empty() {
+            self.git(&["update-index", "-z", "--index-info"], Some(rows.as_bytes()), Some(&mine))?;
+            new = self.git(&["write-tree"], None, Some(&mine))?;
+            raw = changed(&new)?;
+        }
         let seen: HashMap<&str, u64> = changes.iter().zip(&disk).filter(|(c, _)| !c.saved).map(|(c, d)| (&c.path[..], mark(d))).collect();
         let fields: Vec<&str> = raw.split('\0').collect();
         let entry = |f: &[&str]| {
@@ -403,7 +418,7 @@ impl Store {
 
     /// Makes our changes in a staging area, in ours before it is put in place or in the real one. What others have staged stays.
     fn stage(&self, j: &Journal, index: Option<&Path>) -> Res<()> {
-        let names: Vec<String> = j.entries.iter().flat_map(|e| [format!(":{}", e.path), format!("{}:{}", j.commit, e.path)]).collect();
+        let names: Vec<String> = j.entries.iter().flat_map(|e| [format!(":0:{}", e.path), format!("{}:{}", j.commit, e.path)]).collect();
         let mut rows = String::new();
         for (e, both) in j.entries.iter().zip(git::blobs(&self.repo.top, &names, index)?.chunks_exact(2)) {
             let staged = both[0].as_ref().map_or("", |b| &b.0);
@@ -473,7 +488,9 @@ impl Store {
         let beside = beside(path);
         if let Some(new) = new {
             save(&beside, new)?;
-            if let Ok(m) = fs::metadata(path) {
+            // A file that is not there gets the mode that git gave it beside its text.
+            let out = self.kb.join("out").join(path.strip_prefix(&self.repo.top).unwrap_or(path));
+            if let Ok(m) = fs::metadata(path).or_else(|_| fs::metadata(out)) {
                 fs::set_permissions(&beside, m.permissions()).ok();
             }
         }

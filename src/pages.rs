@@ -20,6 +20,12 @@ fn may_be_page(path: &str) -> bool {
     path.ends_with(".md") && !path.split('/').any(|part| part.starts_with('.'))
 }
 
+/// Whether a path really lies below a folder, and not behind a link that leads out of it. Its last parts need not be there.
+pub fn inside(root: &Path, path: &str) -> bool {
+    let near = root.join(path).ancestors().skip(1).find_map(|a| a.canonicalize().ok());
+    near.zip(root.canonicalize().ok()).is_some_and(|(near, root)| near.starts_with(root))
+}
+
 /// Pages as git lists them, or as they lie on disk where git has no say. The repository is None in that case.
 pub fn list(root: &Path) -> Res<(Vec<String>, Option<Repo>)> {
     let mut repo = git::repo(root)?;
@@ -40,6 +46,9 @@ pub fn list(root: &Path) -> Res<(Vec<String>, Option<Repo>)> {
     }
     // git lists deleted files and symbolic links too, and neither is a page.
     found.retain(|p| may_be_page(p) && fs::symlink_metadata(root.join(p)).is_ok_and(|m| m.is_file()));
+    // A folder may have become a link since git took in its files.
+    let mut folders = HashMap::new();
+    found.retain(|p| *folders.entry(p.rsplit_once('/').map(|f| f.0.to_string())).or_insert_with(|| inside(root, p)));
     Ok((found.into_iter().collect(), repo))
 }
 
@@ -197,12 +206,18 @@ pub fn field(front: &str, key: &str) -> Option<String> {
     Some(one_line(&value)).filter(|v| !v.is_empty() && v != "null")
 }
 
+/// How a page is read, for its links and for drawing alike: a difference would shift the links that the browser shows.
+pub fn options(wikilinks: bool) -> Options {
+    let mut opts = Options::ENABLE_TABLES | Options::ENABLE_FOOTNOTES | Options::ENABLE_YAML_STYLE_METADATA_BLOCKS;
+    opts |= Options::ENABLE_TASKLISTS | Options::ENABLE_STRIKETHROUGH;
+    opts.set(Options::ENABLE_WIKILINKS, wikilinks);
+    opts
+}
+
 impl Page {
     pub fn parse(path: &str, raw: Vec<u8>, wikilinks: bool) -> Page {
         let whole = text(&raw);
         let text = whole.strip_prefix('\u{feff}').unwrap_or(&whole);
-        let mut opts = Options::ENABLE_TABLES | Options::ENABLE_FOOTNOTES | Options::ENABLE_YAML_STYLE_METADATA_BLOCKS;
-        opts.set(Options::ENABLE_WIKILINKS, wikilinks);
         let breaks: Vec<usize> = text.match_indices('\n').map(|m| m.0).collect();
         let mut links: Vec<Link> = vec![];
         let mut b = Blocks::default();
@@ -211,7 +226,7 @@ impl Page {
         let (mut bold, mut heading, mut front) = (None::<String>, String::new(), String::new());
         let (mut quiet, mut in_front, mut in_title) = (false, false, false);
         let mut in_row = false;
-        for (event, range) in Parser::new_ext(text, opts).into_offset_iter() {
+        for (event, range) in Parser::new_ext(text, options(wikilinks)).into_offset_iter() {
             let line = breaks.partition_point(|b| *b < range.start) + 1;
             match event {
                 Event::Start(Tag::MetadataBlock(_)) => in_front = true,

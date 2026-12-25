@@ -551,7 +551,7 @@ def test_the_way_back_into_an_empty_profile_and_one_in_use(running, tmp_path):
     assert by_title["html"]["body"] == f'<a href=":/{new}">t</a>'
     ours = by_title["Our own"]["body"]
     assert ours.startswith(f"# Our own\n\n[t](:/{new}#part) [u](<:/{new}> \"x\") [r][d] `[t](a-b-c/target.md)` [out](../../x.md)\n\n[d]: :/{new}\n"), ours
-    assert by_title["Top"]["body"] == "---\ntitle: Top\ntags: [x]\n---\ntext\n" and notebook(raw, by_title["Top"]["parent_id"]) == [top]
+    assert by_title["Top"]["body"] == "text\n" and "tags" in reports[None] and notebook(raw, by_title["Top"]["parent_id"]) == [top]
     assert notebook(raw, by_title["old"]["parent_id"]) == [top, "Way back"]  # as the imported pages beside it
 
     # Into the profile they came from, only what is new or changed. The next import leaves the copies out, unless it is told.
@@ -566,7 +566,49 @@ def test_the_way_back_into_an_empty_profile_and_one_in_use(running, tmp_path):
     assert said["counts"]["from_kb"] == 4 and said["commit"] is None
     fresh = notes(kb, "fresh")
     said = take(kb, empty, "--with-exported", base="fresh")
-    assert said["counts"]["new"] == len(stored) and take(kb, empty, base="fresh")["counts"]["same"] == len(stored) and len(pages(fresh)[0]) == len(stored)
+    assert said["counts"]["new"] == len(stored) and take(kb, empty, "--with-exported", base="fresh")["counts"]["same"] == len(stored) and len(pages(fresh)[0]) == len(stored)
+
+    # Without the word they are left out also when the base knows them, whatever has happened to them there or here.
+    one, two, three = (by_title[t]["id"] for t in ("target", "to do", "links"))
+    sql(empty, ("update notes set body = 'changed there' where id in (?, ?)", (one, two)), ("update notes set deleted_time = 1650000000000 where id = ?", (three,)))
+    names = pages(fresh)[0]
+    edit(fresh / names[two], b"edited", b"ours")
+    (fresh / names[by_title["html"]["id"]]).unlink()
+    kb.commit(fresh)
+    before = tree(fresh)
+    said = take(kb, empty, base="fresh")
+    assert said["counts"]["from_kb"] == said["counts"]["notes"] == len(stored) and said["counts"]["gone"] == 0, said["counts"]
+    assert said["commit"] is None and said["reports"] == [] and tree(fresh) == before
+    line = next(x for x in kb("import", empty.data, "fresh").out.splitlines() if "kb exported" in x)
+    assert "--with-exported" in line and str(len(stored)) in line
+    said = take(kb, empty, "--with-exported", base="fresh")
+    assert [said["counts"][k] for k in ("changed", "both", "deleted", "trash", "gone")] == [1, 1, 1, 1, 1]
+
+
+@live
+def test_the_front_matter_of_our_own_pages_never_stands_in_a_note(running, tmp_path):
+    kb = Kb(tmp_path / "kb")
+    root = kb.base("own", {
+        "hand.md": chr(0xFEFF) + "---\ntitle: 'By hand'\ncreated: 2021-02-03\nupdated: 2022-02-03T04:05:06.789Z\nauthor: Ana\ncolour: red\ntags:\n  - x\n---\n\n# Below\n",
+        "dots.md": "---\r\ntitle: Dots\r\n...\r\ntext\r\n",
+        "rule.md": "---\n\nA line above is no front matter.\n\n---\n",
+        "a-b/links.md": "---\ntitle: Links\nnotebook: [\"A & B\"]\n---\n[h](../hand.md)\n"})
+    kb("add", root, "--accept", "--own", "--notes")
+    text = "Buy rope\n\n---\nnot: front\n---\nend"
+    said = kb.json("note", text)
+    page = (root / said["page"][4:]).read_text()
+    said = kb.json("export", "own", tmp_path / "out")
+    [report] = said["reports"]
+    assert report["page"] is None and report["message"].endswith(": colour, tags"), report
+    empty = Profile(tmp_path / "empty")
+    raw, _ = back(empty, tmp_path / "out", "into-empty.txt")
+    rows = {r["title"]: r for r in empty.rows("notes")}
+    assert set(rows) == {"By hand", "Dots", "rule", "Links", "Buy rope"}
+    assert rows["Buy rope"]["body"] == text and iso(rows["Buy rope"]["user_created_time"]) == re.search(r"created: (\S+)", page)[1]
+    assert rows["By hand"]["body"] == "\n# Below\n" and rows["By hand"]["author"] == "Ana" and rows["Dots"]["body"] == "text\r\n"
+    assert [iso(rows["By hand"][k]) for k in ("user_created_time", "user_updated_time")] == ["2021-02-03T00:00:00.000Z", "2022-02-03T04:05:06.789Z"]
+    assert rows["rule"]["body"].startswith("---\n\nA line above") and rows["Links"]["body"] == f"[h](:/{rows['By hand']['id']})\n"
+    assert notebook(raw, rows["Links"]["parent_id"])[1:] == ["A & B"] and notebook(raw, rows["rule"]["parent_id"])[1:] == []
 
 
 @rule

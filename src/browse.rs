@@ -239,7 +239,7 @@ fn clock() -> String {
 fn shelves() -> Res<Vec<Shelf>> {
     let world = World::new()?;
     // The folder you stand in counts too, registered or not.
-    let places = world.all().into_iter().chain(world.here.clone().filter(|h| h.entry.is_none()));
+    let places = world.chosen(&[])?.into_iter().chain(world.here.clone().filter(|h| h.entry.is_none()));
     let one = &|p: base::Place| {
         let base = world.load(&p).map(|b| {
             let mut pages = b.read_all();
@@ -834,7 +834,8 @@ impl App {
             KeyCode::Char('e') => self.edit(),
             KeyCode::Char('a') => match World::new().and_then(|w| change::notes(&w)) {
                 Ok(_) => self.asks = Some((Ask::Thought, String::new())),
-                Err(f) => self.note = Some((Tone::Note, f.message)),
+                // The last row has no room for the commands below the reason.
+                Err(f) => self.note = Some((Tone::Note, f.message.lines().next().unwrap_or_default().trim_end_matches(':').into())),
             },
             KeyCode::Char('v') => self.view(),
             KeyCode::Char('r') => {

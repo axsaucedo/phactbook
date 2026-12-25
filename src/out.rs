@@ -43,6 +43,12 @@ pub fn quoted(text: &str) -> String {
     safe(serde_json::Value::from(text).to_string())
 }
 
+/// A word as a shell reads it.
+pub fn shell(word: &str) -> String {
+    let safe = !word.is_empty() && word.chars().all(|c| c.is_ascii_alphanumeric() || "/._-+,@%".contains(c));
+    if safe { word.into() } else { format!("'{}'", word.replace('\'', r"'\''")) }
+}
+
 fn screen() -> Screen {
     Screen::new(&stdout())
 }
@@ -74,9 +80,9 @@ pub fn say(tone: Tone, message: &str) {
         return kept.push((tone, message.into()));
     }
     let mut s = Screen::new(&stderr());
-    for (i, line) in message.lines().enumerate() {
-        s.prose_after(if i == 0 { cell(tone, "kb: ") } else { plain("    ") }, line);
-    }
+    let (first, rest) = message.split_once('\n').unwrap_or((message, ""));
+    s.prose_after(cell(tone, "kb: "), first);
+    rest.lines().for_each(|l| s.whole(&format!("    {l}")));
     let _ = stderr().write_all(s.out.as_bytes());
 }
 
@@ -115,9 +121,14 @@ pub struct BaseRow {
     pub rules: Option<Rules>,
 }
 
+pub const NO_BASE: &str = "no base is registered. 'kb add PATH' registers one";
+
 pub fn bases(rows: &[BaseRow], as_json: bool) {
     if as_json {
         return json(&rows);
+    }
+    if rows.is_empty() {
+        return say(Tone::Note, NO_BASE);
     }
     let mut s = screen();
     if s.terminal {
@@ -143,15 +154,18 @@ fn short(commit: &str) -> &str {
     commit.get(..12).unwrap_or(commit)
 }
 
-pub fn landed(l: &Landed, why: &str, as_json: bool) {
+/// What became of a page, and more about it: a line of prose, and under it a command to copy.
+pub fn landed(l: &Landed, what: &str, (tone, more): (Tone, &str), as_json: bool) {
     if as_json {
         return json(l);
     }
     let mut s = screen();
-    s.title(&[glow(&l.page), plain(if l.commit.is_some() { "is committed" } else { "has no new commit" })]);
-    if !why.is_empty() {
-        s.prose(Tone::Note, why);
+    s.title(&[glow(&l.page), plain(if l.commit.is_some() { what } else { "has no new commit" })]);
+    let (first, command) = more.split_once('\n').unwrap_or((more, ""));
+    if !more.is_empty() {
+        s.prose(tone, first);
     }
+    command.lines().for_each(|l| s.whole(l));
     s.prose(Tone::Quiet, &place(l));
     put(&s.out);
 }
@@ -169,7 +183,7 @@ const NOTES: [(&str, &str); 12] = [
     ("conflict", "left out: marked as a conflict by Joplin"),
     ("encrypted", "left out: encrypted, so there is no text to read"),
     ("no_notebook", "left out: their notebook does not exist"),
-    ("from_kb", "left out: kb exported them. --with-exported takes them"),
+    ("from_kb", "left out, with what changed in them: kb exported them. --with-exported takes them"),
 ];
 type Counts = BTreeMap<&'static str, usize>;
 
@@ -342,6 +356,9 @@ pub fn pages(rows: &[Row], as_json: bool, all: bool) {
 pub fn found(found: &[Found], a: &Args) {
     if a.json {
         return json(&found);
+    }
+    if found.is_empty() {
+        return say(Tone::Note, &format!("no page holds {}", a.words.join(" + ")));
     }
     let mut s = screen();
     if s.terminal {
