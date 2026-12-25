@@ -26,8 +26,8 @@ pub fn inside(root: &Path, path: &str) -> bool {
     near.zip(root.canonicalize().ok()).is_some_and(|(near, root)| near.starts_with(root))
 }
 
-/// Pages as git lists them, or as they lie on disk where git has no say. The repository is None in that case.
-pub fn list(root: &Path) -> Res<(Vec<String>, Option<Repo>)> {
+/// Files as git lists them, or as they lie on disk where git has no say. The repository is None in that case.
+fn files(root: &Path) -> Res<(BTreeSet<String>, Option<Repo>)> {
     let mut repo = git::repo(root)?;
     let mut found = BTreeSet::new();
     if repo.is_some() {
@@ -44,6 +44,11 @@ pub fn list(root: &Path) -> Res<(Vec<String>, Option<Repo>)> {
     if repo.is_none() {
         found = walk(root, "", &|name| name.starts_with('.')).into_iter().collect();
     }
+    Ok((found, repo))
+}
+
+pub fn list(root: &Path) -> Res<(Vec<String>, Option<Repo>)> {
+    let (mut found, repo) = files(root)?;
     // git lists deleted files and symbolic links too, and neither is a page.
     found.retain(|p| may_be_page(p) && fs::symlink_metadata(root.join(p)).is_ok_and(|m| m.is_file()));
     // A folder may have become a link since git took in its files.
@@ -385,6 +390,14 @@ impl Base {
             Ok(raw) => Page::parse(path, raw, wikilinks),
             Err(e) => Page { unread: Some(e.to_string()), ..Page::parse(path, vec![], false) },
         }
+    }
+
+    /// The files that are no pages, without those that git or kb have for themselves.
+    pub fn others(&self) -> Res<Vec<String>> {
+        let mut found: Vec<String> = files(&self.root)?.0.into_iter().collect();
+        found.retain(|f| f != "kb.toml" && !f.is_empty() && !f.split('/').any(|part| part.starts_with('.')));
+        found.retain(|f| self.pages.binary_search(f).is_err() && fs::symlink_metadata(self.root.join(f)).is_ok());
+        Ok(found)
     }
 
     pub fn read_all(&self) -> Vec<Page> {

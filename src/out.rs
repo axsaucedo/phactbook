@@ -53,7 +53,7 @@ fn screen() -> Screen {
     Screen::new(&stdout())
 }
 
-fn many(n: usize, what: &str) -> String {
+pub fn many(n: usize, what: &str) -> String {
     format!("{n} {what}{}", if n == 1 { "" } else { "s" })
 }
 

@@ -790,6 +790,24 @@ def test_the_export_says_which_keys_it_cannot_read(kb, tmp_path):
 
 
 @rule
+def test_an_export_counts_what_it_leaves_out(kb, tmp_path):
+    files = {"milk.md": "---\nTime: 10:00\nRemember the milk\n  and the bread\n\n# a comment\ntags:\n  - x\n- y\n---\nrest\n",
+             "html.md": "# H\n\n<a href=\"plan.md\">x</a> <img src='pic.png'> <a href=https://example.invalid>w</a> <a href=\"#h\">h</a> <a href=\"mailto:a@example.invalid\">m</a>\n\n"
+                        "`<a href=\"code.md\">`\n\n<div>\n<A HREF = 'up.md'>u</A>\n</div>\n",
+             "page.md": marked(1, 'title: "Html"\nmarkup: 2\n', f'<a href=":/{"0" * 31}1">self</a><img src="b.png">'),
+             "list.txt": "x\n", "sub/more.markdown": "x\n", "UP.MD": "x\n", ".gitignore": "secret.txt\n", ".github/x.txt": "x\n"}
+    root = kb.base("w", files)
+    put(root / "secret.txt", "x")
+    kb("add", root, "--accept", "--own")
+    said = kb.json("export", "w", tmp_path / "out")
+    counts = said["counts"]
+    assert (counts["notes"], counts["front_lines"], counts["files"], counts["html_links"]) == (3, 2, 3, 4), said
+    told = [r["message"] for r in said["reports"] if r["page"] is None]
+    assert len(told) == 4 and sum("Time, tags" in t for t in told) == 1 and sum("w/milk.md" in t for t in told) == 1 and sum("list.txt" in t for t in told) == 1
+    assert "Nothing needs you" not in kb("export", "w", tmp_path / "out2").out
+
+
+@rule
 def test_our_own_page_lies_in_the_notebook_of_the_imported_pages_beside_it(kb, tmp_path):
     def imported(*names):
         return f'---\ntitle: "T"\nnotebook: {json.dumps(names)}\njoplin_id: {len("".join(names)):032x}\n---\nx\n'
