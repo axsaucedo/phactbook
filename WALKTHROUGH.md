@@ -85,3 +85,34 @@ In the browser press `/` and type `low water`. `Tab` changes to all bases, `Ente
 
 - **Right:** the list shrinks with every letter, and both words stand on every page in it.
 - **Broken:** a page in the list that does not hold both words.
+
+### 4. Edit in your own editor
+
+In the browser, on `Ferry timetable`, press `e`. Your editor opens at the line you were reading. Change `18:30` to `18:45`, save and quit. The last row asks for a line for the log and has one ready: press `Enter`.
+
+![The changed page, and on the last row the question for the log line with a ready answer](docs/walkthrough/07-log-question.svg)
+
+*after `:wq` in Neovim, on a terminal of 120 x 26 cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+
+![The last row says in green that harbour/ferry.md is committed](docs/walkthrough/08-edit-committed.svg)
+
+*then `Enter`, on a terminal of 120 x 26 cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+
+In a pane of ph, `v` opens the page in `ph view`. Try that here: no agent has ever run it, because it takes your focus.
+
+- **Right:** you are back on the same page with the new time, and `git -C tmp/demo/harbour log -1 --stat` shows one commit with the page and the log.
+- **Broken:** the last row says "not committed" without a reason, or the page jumps to its top.
+
+### 5. Write a thought down
+
+```sh
+kb note buy rope for the green buoy
+kb find rope
+```
+
+![The note is committed as a page of its own, and the search finds it](docs/walkthrough/09-note.svg)
+
+*the two commands above, on a terminal of 120 columns cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+
+- **Right:** one page, one commit, found again at once. It works from any folder in this shell. `a` does the same in the browser.
+- **Broken:** a refusal that does not say what to do next.
