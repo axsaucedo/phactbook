@@ -833,17 +833,19 @@ def test_an_import_says_what_stays_in_joplin(running, two, tmp_path):
     add("one")
     p = running.copy(tmp_path / "before")
     was = take(kb, p)["counts"]["empty_notebooks"]
-    assert was >= 1  # home
+    marks = lambda p: sum(b["title"] == "mark" for b in p.rows("folders"))  # settle.py makes an empty one for each copy
+    assert was >= 1 + marks(p)  # home
+    was -= marks(p)
     outer = running.book("Outer")
     running.book("Inner", outer), running.note("in outer", "text", outer), running.book("Below", running.book("Bare"))
     gone = running.book("Trashed")
     running.api("DELETE", f"/folders/{gone}")
     p = running.copy(tmp_path / "after")
     sql(p, "delete from resources")
-    said = take(kb, p)
-    assert said["counts"]["empty_notebooks"] == was + 3  # Inner, Bare and Below
+    said, now = take(kb, p), was + 3 + marks(p)  # Inner, Bare and Below
+    assert said["counts"]["empty_notebooks"] == now
     text = kb("import", p.data, "notes").out
-    assert f"{was + 3} x notebook without notes" in text and "order of notes" in text and "kb check" not in text
+    assert f"{now} x notebook without notes" in text and "order of notes" in text and "kb check" not in text
     running.p.attach("y.bin", b"y")
     assert "'kb check notes'" in kb("import", running.copy(tmp_path / "attached").data, "notes").out
 
