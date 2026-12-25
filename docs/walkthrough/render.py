@@ -1,8 +1,8 @@
 """Makes the pictures of WALKTHROUGH.md: runs the built kb in a pseudo-terminal and writes the cells of its screen as SVG.
 
-    make build && uv run --locked python docs/walkthrough/render.py
+    make -C ROOT build && uv run --locked --project ROOT python ROOT/docs/walkthrough/render.py    (ROOT: this checkout)
 
-It starts from a fresh harbour (demo.sh) and walks through the steps in their order, since each one builds on the last.
+Every step starts from a fresh harbour (demo.sh), as in the text, and runs in /, so that no path can be relative.
 Nothing in a picture is typed by hand. The screen is read by the harness of the checks, tests/term.py.
 """
 import os, subprocess, sys
@@ -82,6 +82,10 @@ def save(name, screen, rows=None):
     print(name, f"{screen.columns} x {rows}")
 
 
+def fresh():
+    subprocess.run(["sh", str(HERE / "demo.sh")], check=True, stdout=subprocess.DEVNULL)
+
+
 def env(ph=True, **more):
     """What the program may know: nothing of the person who runs this. ph: as in a pane of ph, without its shader."""
     home = DEMO / "home"
@@ -100,8 +104,8 @@ def shot(name, command, cols=120, code=0):
     t.close()
 
 
-def browser(ph=True, cols=120, rows=26, **more):
-    t = Term(["kb"], cols, rows, env(ph, **more))
+def browser(ph=True, cols=120, rows=26, page=None, **more):
+    t = Term(["kb", "open", page] if page else ["kb"], cols, rows, env(ph, **more))
     t.see("harbour")
     return t
 
@@ -126,6 +130,7 @@ ENTER, ESC, BACK = "\r", "\x1b", "\x0f"
 
 
 def browsing():
+    fresh()
     t = browser()
     choose(t, "harbour")
     t.press("l")
@@ -142,10 +147,9 @@ def browsing():
 
 
 def links():
-    t = browser()
-    t.press("h")
-    choose(t, "Tides")
-    t.press("l", "n")
+    fresh()
+    t = browser(page="harbour/tides")
+    t.press("n")
     save("04-link-chosen.svg", t.screen)
     t.press(ENTER)
     assert "spring tides" in t.text()
@@ -156,6 +160,7 @@ def links():
 
 
 def searching():
+    fresh()
     t = browser()
     t.press("/", *"low water")
     save("06-search.svg", t.screen)
@@ -165,10 +170,8 @@ def searching():
 
 def editing():
     """A real Neovim without anybody's settings."""
-    t = browser(VISUAL="nvim --clean")
-    t.press("h")
-    choose(t, "Ferry timetable")
-    t.press("l")
+    fresh()
+    t = browser(page="harbour/ferry", VISUAL="nvim --clean")
     n = t.raw.count(b"\x1b[?1049h")
     t.send("e")
     t.wait(lambda: t.raw.count(b"\x1b[?1049h") > n and "ferry.md" in t.text(), "Neovim")
@@ -184,52 +187,55 @@ def editing():
 
 
 def commands():
+    fresh()
     shot("09-note.svg", "kb note buy rope for the green buoy; kb find rope")
+    fresh()
     shot("10-check.svg", "kb check harbour", code=1)
-    shot(None, "sed -i '' 's/the tides and the moon/the tides/' tmp/demo/harbour/log.md; git -C tmp/demo/harbour commit -qam 'tidy the log'")
+    shot(None, f"sed -i '' 's/the tides and the moon/the tides/' {DEMO}/harbour/log.md; git -C {DEMO}/harbour commit -qam 'tidy the log'")
     shot("11-rewritten-log.svg", "kb check harbour", code=1)
-    shot(None, "git -C tmp/demo/harbour revert --no-edit HEAD; kb check harbour | grep log.md", code=1)
-    shot("12-find.svg", "kb find gate; echo; rg -il gate tmp/demo/harbour")
+    shot("12-find.svg", f"kb find gate; echo; rg -il gate {DEMO}/harbour")
     shot("13-show-json.svg", "kb show harbour/moon --json")
 
 
-
 # The new text of a page on standard input, and the version that was read before.
-WRITE = """V=$(kb show harbour/moon --json | jq -r .version)
-(kb show harbour/moon --json | jq -j .text; printf '\nThe neap tide comes 7 days after. **read**\n') > tmp/demo/moon.txt
+WRITE = f"""V=$(kb show harbour/moon --json | jq -r .version)
+(kb show harbour/moon --json | jq -j .text; printf '\nThe neap tide comes 7 days after. **read**\n') > {DEMO}/moon.txt
 """
-AGAIN = "kb write harbour/moon --read %s --log '- Named the neap tide.' < tmp/demo/moon.txt"
+AGAIN = f"kb write harbour/moon --read %s --log '- Named the neap tide.' < {DEMO}/moon.txt"
 
 
 def writing():
+    fresh()
     old = subprocess.check_output(["sh", "-c", "kb show harbour/moon --json | jq -r .version"], env=env(), text=True).strip()
-    shot("14-write.svg", WRITE + AGAIN % '"$V"' + "; echo; git -C tmp/demo/harbour show --stat --format=%s")
+    shot("14-write.svg", WRITE + AGAIN % '"$V"' + f"; echo; git -C {DEMO}/harbour show --stat --format=%s")
     shot("15-refused.svg", AGAIN % old + "; echo exit $?")
     shot("16-history.svg", "kb history harbour/moon; echo; kb diff harbour/moon")
     shot("17-undo.svg", "kb undo harbour/moon")
-    shot("18-proposal.svg", "kb add tmp/demo/boatyard")
+    shot("18-proposal.svg", f"kb add {DEMO}/boatyard")
 
 
 def agent():
-    shot(None, "git -C tmp/demo/harbour worktree add -q -b agent ../harbour-agent")
-    shot("19-agent.svg", "cd tmp/demo/harbour-agent && printf '# The gate\n\nTwo people, one winch.\n' | kb write harbour/gate --new "
-         "--index '- [Gate](gate.md)' --log '- Added the gate.'; kb check harbour; cd / && kb check harbour", code=1)
+    fresh()
+    shot(None, f"git -C {DEMO}/harbour worktree add -q -b agent {DEMO}/harbour-agent")
+    shot("19-agent.svg", f"(cd {DEMO}/harbour-agent && printf '# The gate\n\nTwo people, one winch.\n' | kb write harbour/gate --new "
+         "--index '- [Gate](gate.md)' --log '- Added the gate.'; kb check harbour); kb check harbour", code=1)
 
 
 def notes():
-    joplin = f"'{sys.executable}' docs/walkthrough/joplin.py "
+    joplin = f"'{sys.executable}' '{HERE}/joplin.py' "
+    imports = f"kb import {DEMO}/joplin/profile notes"
+    fresh()
     shot(None, joplin + "make")
-    shot("20-import.svg", "kb import tmp/demo/joplin/profile notes")
-    shot(None, joplin + "change")
-    shot(None, "VISUAL=\"sh -c 'echo Ours. >> \\\"\\$1\\\"' sh\" kb edit notes/home/call-the-harbour-master")
-    shot("21-import-again.svg", "kb import tmp/demo/joplin/profile notes")
-    shot("22-export.svg", "kb export notes tmp/demo/back")
+    shot("20-import.svg", imports)
+    shot("22-export.svg", f"kb export notes {DEMO}/back")
     shot("23-back-in-joplin.svg", joplin + "back")
+    shot(None, joplin + "change")
+    shot(None, f"echo 'Ask for Ana.' >> {DEMO}/notes/home/call-the-harbour-master.md; git -C {DEMO}/notes commit -qam 'ask for Ana'")
+    shot("21-import-again.svg", imports)
 
 
 def main():
-    subprocess.run(["sh", str(HERE / "demo.sh")], check=True, stdout=subprocess.DEVNULL)
-    os.chdir(ROOT)
+    os.chdir("/")
     browsing(), links(), searching(), editing(), commands(), writing(), agent(), notes()
 
 
