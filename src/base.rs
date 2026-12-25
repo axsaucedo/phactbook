@@ -277,7 +277,23 @@ impl World {
         let cwd = std::env::current_dir().and_then(|d| d.canonicalize());
         let cwd = cwd.map_err(|e| wrong(format!("the folder you stand in: {e}")))?;
         let (places, here) = places(&config, &cwd)?;
-        Ok(World { config, cwd, places, here })
+        let mut world = World { config, cwd, places, here: None };
+        world.here = here.map(|h| world.apart(h, &[]));
+        Ok(world)
+    }
+
+    /// Gives a base that nobody registered a name that no other has here, so that a name never means two pages.
+    fn apart(&self, place: Place, others: &[Place]) -> Place {
+        if place.entry.is_some() {
+            return place;
+        }
+        if let Some(here) = self.here.iter().find(|h| h.root == place.root) {
+            return here.clone();
+        }
+        let taken = |name: &str| self.places.iter().chain(&self.here).chain(others).any(|p| p.name == name);
+        let own = folder_name(&place.root);
+        let mut names = std::iter::once(own.clone()).chain((2..).map(|n| format!("{own}-{n}")));
+        Place { name: names.find(|n| !taken(n)).unwrap_or(own), ..place }
     }
 
     pub fn load(&self, place: &Place) -> Res<Base> {
@@ -374,7 +390,8 @@ impl World {
             return Ok(place);
         }
         let unknown = || wrong(format!("{word} is no registered base and no folder of one. 'kb bases' lists them, 'kb add' registers a folder"));
-        places(&self.config, &folder(word).map_err(|_| unknown())?)?.1.ok_or_else(unknown)
+        let place = places(&self.config, &folder(word).map_err(|_| unknown())?)?.1.ok_or_else(unknown)?;
+        Ok(self.apart(place, &[]))
     }
 
     /// The bases that a command covers: those it names, or all registered ones.
@@ -393,7 +410,7 @@ impl World {
         for word in words {
             let place = self.base(word)?;
             if !out.iter().any(|p| p.root == place.root) {
-                out.push(place);
+                out.push(self.apart(place, &out));
             }
         }
         Ok(out)

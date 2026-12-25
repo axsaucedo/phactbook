@@ -89,3 +89,47 @@ def test_the_browser_at_the_top_of_a_worktree(two, open_, monkeypatch):
     t.press("e")
     assert "own/a.md is committed" in t.status
     assert kb.git(side, "show", "side:docs/kb/a.md").endswith("more\n") and kb.git(root, "rev-parse", "main") == head
+
+
+@pytest.fixture
+def twins(kb):
+    """Three folders called research with a page of the same bytes. Only the first is registered."""
+    one, *more = [kb.base(f"{n}/research", {"x.md": "same\n", f"{n}.md": f"# {n}\n"}, rules="") for n in ("one", "two", "three")]
+    kb("add", one)
+    return kb, one, *more
+
+
+def test_a_base_beside_one_of_the_same_name_gets_a_name_of_its_own(twins):
+    kb, one, two, three = twins
+    [page] = [p["page"] for p in kb.json("pages", ".", at=two) if p["path"] == "x.md"]
+    assert page == "research-2/x.md" and kb.json("show", "x", at=two)["page"] == page
+    version = kb.json("show", page, at=two)["version"]
+    write(kb, two, page, "--read", version, text="from two\n")
+    assert (two / "x.md").read_text() == "from two\n" and (one / "x.md").read_text() == "same\n"
+    kb("edit", page, at=two, env={"VISUAL": "sh -c 'echo more >> \"$1\"' x"})
+    assert kb.git(two, "show", "HEAD:x.md") == "from two\nmore\n" and kb.git(one, "status", "--porcelain") == ""
+    kb("add", kb.base("four/research", {}, rules=""), "--name", "research-2")
+    assert kb.json("show", "x", at=two)["page"] == "research-3/x.md"
+
+
+def test_a_folder_given_as_a_base_gets_no_name_that_means_another(twins):
+    kb, one, two, three = twins
+    names = lambda *call, **more: {p["page"].split("/")[0] for p in kb.json("pages", *call, **more)}
+    assert names(two) == names(two, at=one) == names(two, at=two) == {"research-2"}
+    assert names(three, at=two) == {"research-3"} and names("research", at=two) == {"research"}  # two is research-2 there
+    put(two / "y.md", "[x](gone.md)\n")
+    put(three / "y.md", "[x](gone.md)\n")
+    assert [f["base"] for f in kb.json("check", one, two, three, code=1)] == ["research-2", "research-3"]
+    assert [f["base"] for f in kb.json("check", three, ".", at=two, code=1)] == ["research-3", "research-2"]
+    kb("show", "research-2/x", code=2)  # nobody stands there, so nothing has that name
+
+
+def test_the_browser_in_a_folder_whose_name_is_taken(twins, open_, monkeypatch):
+    kb, one, two, three = twins
+    monkeypatch.chdir(two)
+    t = open_(kb, EDITOR="sh -c 'echo more >> \"$1\"' x")
+    t.press("l", "j")
+    assert t.title(1).startswith("research-2") and t.title(2).startswith("research-2/x.md"), t.text()
+    t.press("e")
+    assert "research-2/x.md is committed" in t.status, t.status
+    assert (two / "x.md").read_text() == "same\nmore\n" and (one / "x.md").read_text() == "same\n"
