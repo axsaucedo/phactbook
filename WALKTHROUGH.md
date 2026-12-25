@@ -98,7 +98,7 @@ In the browser, on `Ferry timetable`, press `e`. Your editor opens at the line y
 
 *then `Enter`, on a terminal of 120 x 26 cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
 
-In a pane of ph, `v` opens the page in `ph view`. Try that here: no agent has ever run it, because it takes your focus.
+In a pane of ph, `v` opens the page in `ph view`. Try that here: `v` was never tried for real, because it takes your focus.
 
 - **Right:** you are back on the same page with the new time, and `git -C tmp/demo/harbour log -1 --stat` shows one commit with the page and the log.
 - **Broken:** the last row says "not committed" without a reason, or the page jumps to its top.
