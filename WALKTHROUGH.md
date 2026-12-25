@@ -1,0 +1,36 @@
+# Walkthrough of kb
+
+## What it is
+
+`kb` is a terminal program for folders of Markdown pages in git: your own notes, and the knowledge bases that agents keep. You read, search and edit them in a browser with three columns. Agents use the same program through commands with JSON. Each folder has a few rules, and `kb` says where a page breaks them. Its answers are checked against Joplin's own client, git, ripgrep, lychee and Neovim, all run live.
+
+## How it is built
+
+![Diagram: you, an agent and a Joplin profile on the left go into one program, kb, which has a browser, reading, writing, and import and export. On the right are the bases in git, the config and the export folder.](docs/walkthrough/00-architecture.svg)
+
+*A drawing, and the only picture here that is not program output.*
+
+`kb` is one Rust program. Every call reads the files again, so there is no daemon, no index and no cache to go stale. The state is your Markdown files and their git history. Beside them is only a small config with the list of bases and the last place of the browser.
+
+A write builds its commit in a temporary staging area, moves the branch only if nobody else moved it, and then puts the files in place. A write that gets killed is repaired by the next one.
+
+The import opens Joplin's database read-only and never starts Joplin.
+
+Left out on purpose: sync, a remote backup, a phone app, a server, and any use of a language model. `kb` checks the shape of pages and not whether they are true.
+
+## Set up
+
+You need Rust, git, [uv](https://docs.astral.sh/uv/), `jq` and `rg`. Steps 14 to 16 also need Node and Joplin's terminal client in `~/.joplin-bin`. All of this is on this Mac.
+
+```sh
+git clone https://github.com/axsaucedo/knowledge-base.git kb-trial
+cd kb-trial
+make setup                        # 1 second here; longer if the packages have to be downloaded
+make build                        # 1 minute 20 seconds
+sh docs/walkthrough/demo.sh       # 1 second: a made-up harbour in ./tmp/demo
+. tmp/demo/env                    # this shell now finds kb, and settings of its own
+```
+
+The last line matters. It points `kb` at settings in `./tmp/demo`, so nothing here touches your own. Stay in this folder and in this shell for the whole tour. To start over, run `demo.sh` again.
+
+## Feature tour
