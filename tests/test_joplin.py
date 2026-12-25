@@ -508,6 +508,49 @@ def test_what_an_import_refuses(running, two, tmp_path):
 
 
 @rule
+def test_no_error_of_an_import_holds_a_title(running, two, tmp_path):
+    kb, root, work, home, n, add = two
+    book = running.book("Zebrabook")
+    note = running.note(f"{SECRET} " + chr(0x416) * 3, f"first {SECRET}\n", book)
+    p = running.copy(tmp_path / "rest")
+
+    def stops(code, *words):
+        r = kb("import", p.data, "notes", code=code)
+        log = root / ".git/kb-import.log"
+        assert r.out == "" and all(w in r.err for w in (*words, str(log))) and SECRET.lower() not in r.err.lower() and chr(0x416) not in r.err and "\\3" not in r.err, r.err
+        assert log.read_text()
+        return log.read_text()
+    hook = root / ".git/hooks/pre-commit"
+    put(hook, "#!/bin/sh\ngit diff --cached --name-only >&2\ngit diff --cached >&2\nexit 1\n")
+    hook.chmod(0o755)
+    assert f"first {SECRET}" in stops(3, "a hook said no")
+    hook.unlink()
+    folder = root / "zebrabook"
+    folder.mkdir()
+    folder.chmod(0o555)
+    stops(2, "landed as", "next import", "Permission denied")
+    stops(2, "Permission denied")  # the repair of that one
+    folder.chmod(0o755)
+    kb("import", p.data, "notes")
+    page = root / pages(root)[0][note]
+    assert SECRET in page.read_text() and not (root / ".git/kb-import.log").exists()
+    page.chmod(0)
+    stops(2, "git")
+    page.chmod(0o644)
+    assert take(kb, p)["commit"] is None
+
+    # The same text as a note, when somebody else is faster.
+    sql(p, "update notes set body = 'changed'")
+    flag = kb.folder / "paused"
+    run = subprocess.Popen([KB, "import", p.data, "notes"], env={**kb.env, "KB_PAUSE": f"branch moved={flag}"}, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    wait_for(flag, run)
+    page.write_text("by somebody else\n")
+    flag.unlink()
+    err = run.communicate()[1].decode()
+    assert "changed by somebody else" in err and SECRET.lower() not in err.lower() and page.read_text() == "by somebody else\n"
+
+
+@rule
 @pytest.mark.parametrize("table, column, value", [
     ("notes", "body", b"Zebra"), ("notes", "title", b"Zebra"), ("notes", "author", b"Zebra"), ("folders", "title", b"Zebra"), ("notes", "user_updated_time", "Zebra"),
     ("notes", "todo_due", b"1")])

@@ -1,12 +1,12 @@
 //! The import from Joplin: its database is read once and never written, and each note becomes a page. Spike 02 has the format and the cases.
 use crate::{
-    Args, Res,
+    Args, Fail, Res,
     base::{Base, World, expand},
     change::{day, ours},
     git, out,
     pages::{slug, walk},
     refused,
-    write::{Change, Plan, land},
+    write::{Change, PRIVATE, Plan, land},
     wrong,
 };
 use rusqlite::{Connection, OpenFlags, types::Value};
@@ -583,10 +583,43 @@ fn compare(base: &Base, head: &str, p: &Profile, with_exported: bool) -> Res<Don
     Ok(done)
 }
 
+const LOG: &str = "kb-import.log";
+
+/// The name of a page is the title of a note, a hook may print its text, and somebody may paste a message somewhere. So a message that
+/// comes from git or a hook, or that holds a part of one of these names, goes to a file, and only its kind is said. Without a list
+/// each message with a path does.
+fn discreet(f: Fail, dir: &Path, names: Option<&[String]>) -> Fail {
+    let holds = |part: &str| {
+        let ends = |c: Option<char>| c.is_none_or(|c| !c.is_alphanumeric());
+        let mut hits = f.message.match_indices(part);
+        hits.any(|(at, _)| ends(f.message[..at].chars().next_back()) && ends(f.message[at + part.len()..].chars().next()))
+    };
+    let hook = f.message.starts_with("a hook said no");
+    let parts = |n: &String| n.split('/').map(|p| p.trim_end_matches(".md")).any(|p| !p.is_empty() && p != ".gitattributes" && holds(p));
+    if !hook && !f.message.starts_with("git ") && !names.map_or(f.message.contains('/'), |n| n.iter().any(parts)) {
+        return f;
+    }
+    let landed = f.message.strip_prefix("the write landed as ").and_then(|m| m.split(',').next());
+    let kind = match landed {
+        Some(commit) => format!("the write landed as {commit}, but its files are not in place yet. The next import finishes it"),
+        None if hook => "a hook said no to the import".into(),
+        None if f.message.starts_with("git ") => "git could not do its part of the import".into(),
+        None => "a page or a folder stands in the way of the import".into(),
+    };
+    let system = f.message.rsplit(": ").next().filter(|m| m.contains("(os error")).map(|m| format!(": {m}")).unwrap_or_default();
+    let log = dir.join(LOG);
+    let more = match fs::write(&log, format!("{}\n", f.message)) {
+        Ok(()) => format!("All of the message is in {}, since it may hold the title of a note", log.display()),
+        Err(_) => "The rest is left out, since it may hold the title of a note".into(),
+    };
+    Fail { message: format!("{kind}{system}. {more}"), ..f }
+}
+
 pub fn import(a: &Args) -> Res<i32> {
     let world = World::new()?;
     let place = world.base(&a.words[1])?;
-    world.heal(&place)?;
+    let dir = git::repo(&place.root)?.map(|r| r.dir).unwrap_or_default();
+    world.heal(&place).map_err(|f| discreet(f, &dir, None))?;
     let base = world.load(&place)?;
     let repo = ours(&base)?;
     if base.rules.log.is_some() || base.rules.index.is_some() {
@@ -606,20 +639,16 @@ pub fn import(a: &Args) -> Res<i32> {
         names = changes.iter().map(|c| c.path.clone()).collect();
         let notes = done.wrote.len();
         let message = format!("docs: import {notes} note{} from Joplin", if notes == 1 { "" } else { "s" });
-        Ok(Plan { name: format!("{} (the import from Joplin)", base.name), message, changes, edits: vec![] })
+        Ok(Plan { name: format!("{} {PRIVATE}", base.name), message, changes, edits: vec![] })
     });
-    // The name of a page is the title of a note, and somebody may paste this message somewhere.
-    let landed = landed.map_err(|mut f| {
-        names.sort_by_key(|n| std::cmp::Reverse(n.len()));
-        for name in names.iter().filter(|n| !n.ends_with(".gitattributes")) {
-            f.message = f.message.replace(&name[..], "a page of the import");
-        }
-        f
-    })?;
+    names.extend(base.pages.iter().cloned());
+    let landed = landed.map_err(|f| discreet(f, &dir, Some(&names)))?;
 
     // On disk and in the commit, against the row it came from.
     let at = landed.commit.clone().unwrap_or_default();
-    let stored = git::blobs(&repo.top, &done.wrote.iter().map(|(p, ..)| format!("{at}:{}", base.in_repo(p))).collect::<Vec<_>>(), None)?;
+    let stored = done.wrote.iter().map(|(p, ..)| format!("{at}:{}", base.in_repo(p))).collect::<Vec<_>>();
+    let stored = git::blobs(&repo.top, &stored, None).map_err(|f| discreet(f, &dir, None))?;
+    fs::remove_file(dir.join(LOG)).ok();
     let mut wrong_pages = 0;
     for ((path, i, notebook), blob) in done.wrote.iter().zip(stored) {
         let equals = |raw: &[u8]| profile.notes[*i].equals(notebook, raw);
