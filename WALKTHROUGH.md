@@ -34,3 +34,28 @@ sh docs/walkthrough/demo.sh       # 1 second: a made-up harbour in ./tmp/demo
 The last line matters. It points `kb` at settings in `./tmp/demo`, so nothing here touches your own. Stay in this folder and in this shell for the whole tour. To start over, run `demo.sh` again.
 
 ## Feature tour
+
+### 1. Browse
+
+```sh
+kb
+```
+
+Move with `j` and `k`, change the column with `l` and `h`. Go to `harbour`, then to `Ferry timetable`. `?` lists the keys, `q` quits.
+
+![The browser with three columns: bases, the pages of harbour, and the ferry timetable with a table](docs/walkthrough/01-browser.svg)
+
+*`kb`, as in a pane of ph, on a terminal of 120 x 26 cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+
+![The list of keys in a box over the browser, which is dark behind it](docs/walkthrough/03-keys.svg)
+
+*`kb`, then `?`, on a terminal of 120 x 26 cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+
+![The same browser with lines and headings that turn from purple through blue to pink](docs/walkthrough/02-browser-outside-ph.svg)
+
+*`kb`, outside of ph, on a terminal of 120 x 26 cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+
+In a pane of ph the purple is one exact colour, which the shader of ph lights. In any other terminal the colours turn by themselves.
+
+- **Right:** the third column follows at once as you move, the chosen row glides to its new place, the table has straight columns, and after `q` and `kb` you are back on the same page.
+- **Broken:** a key that seems to wait, a line that does not close, or a terminal that stays odd after `q`.
