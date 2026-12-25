@@ -263,3 +263,57 @@ kb check harbour
 
 - **Right:** the commit is on the branch `agent`. The dead link is healed there, and your own folder still has it.
 - **Broken:** the commit says `on main`.
+
+### 15. Bring notes in from Joplin
+
+A made-up profile, made by Joplin's own client in `./tmp`. Your real one is not touched. The first command takes about 10 seconds.
+
+```sh
+uv run --locked python docs/walkthrough/joplin.py make
+kb import tmp/demo/joplin/profile notes
+kb
+```
+
+![Nine notes: seven are pages now, one was in the trash, and one has no notebook. The one without a notebook is named](docs/walkthrough/20-import.svg)
+
+*`kb import tmp/demo/joplin/profile notes`, on a terminal of 120 columns cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+
+- **Right:** the counts add up to nine, and what was left out is named. In the browser the notes stand under `notes`, with your notebooks as folders. The empty notebook is a mark of the demo.
+- **Broken:** the numbers do not add up, or a note is missing and nothing says so.
+
+### 16. Import again after changes on both sides
+
+Joplin changes two notes, and you change one of the same two. Add a word to the page and save:
+
+```sh
+uv run --locked python docs/walkthrough/joplin.py change
+kb edit notes/home/call-the-harbour-master
+kb import tmp/demo/joplin/profile notes
+```
+
+![One note is taken over, five are the same, and one changed on both sides: yours stays and the version of Joplin has a page of its own](docs/walkthrough/21-import-again.svg)
+
+*the second `kb import`, on a terminal of 120 columns cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+
+- **Right:** your text stays, and Joplin's version lies beside it under the name that the report gives.
+- **Broken:** your word is gone.
+
+### 17. Take the notes back to Joplin
+
+**Do not paste the `joplin batch` commands that this prints.** In your shell `joplin` opens your real profile. The last command here uses a new, empty one in `./tmp`.
+
+```sh
+kb export notes tmp/demo/back
+uv run --locked python docs/walkthrough/joplin.py back
+```
+
+![Eight notes in four notebooks, and three ways to take them into Joplin](docs/walkthrough/22-export.svg)
+
+*`kb export notes tmp/demo/back`, on a terminal of 120 columns cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+
+![The eight notes in Joplin, under one new notebook, each in its old notebook](docs/walkthrough/23-back-in-joplin.svg)
+
+*the last command, which reads the notes from the new Joplin profile, on a terminal of 120 columns cells. A rendering of the program's real output, not a photograph of a window. The shader of ph is not in it.*
+
+- **Right:** Joplin has eight notes with their notebooks, and "Work & Play!" has its exact name back.
+- **Broken:** fewer than eight notes, or all of them in one notebook.

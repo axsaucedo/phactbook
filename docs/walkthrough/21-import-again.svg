@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1028 326" width="1028" height="326"><rect width="100%" height="100%" rx="8" fill="#10081c"/><g transform="translate(10 10)" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="14" xml:space="preserve"><rect x="0.0" y="0" width="1008.0" height="18" fill="#370d4d"/>
+<text x="0.0" y="13.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#b82cff">import</text>
+<text x="67.2" y="13.5" textLength="243.6" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">9 notes in the Joplin profile</text>
+<text x="42.0" y="31.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#b82cff">1</text>
+<text x="67.2" y="31.5" textLength="277.2" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">changed in Joplin, and taken over</text>
+<text x="42.0" y="49.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#b82cff">5</text>
+<text x="67.2" y="49.5" textLength="226.8" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">the same here and in Joplin</text>
+<text x="42.0" y="67.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#b82cff">1</text>
+<text x="67.2" y="67.5" textLength="655.2" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">changed on both sides. Yours stays, and Joplin's version has a page of its own</text>
+<text x="42.0" y="85.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#b82cff">1</text>
+<text x="67.2" y="85.5" textLength="268.8" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">left out: in the trash of Joplin</text>
+<text x="42.0" y="103.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#b82cff">1</text>
+<text x="67.2" y="103.5" textLength="327.6" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">left out: their notebook does not exist</text>
+<text x="42.0" y="121.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#b82cff">9</text>
+<text x="67.2" y="121.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">in all</text>
+<text x="0.0" y="139.5" textLength="655.2" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">Compared with Joplin after writing: 2 pages, and each says what its note says.</text>
+<text x="0.0" y="157.5" textLength="663.6" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">Not taken over, since pages have no place for them: 2 x notebook without notes.</text>
+<text x="0.0" y="175.5" textLength="478.8" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">The order of notes that you made by hand stays in Joplin.</text>
+<text x="0.0" y="193.5" textLength="176.4" lengthAdjust="spacingAndGlyphs" fill="#8a78ac">For you to look at: 2</text>
+<text x="16.8" y="211.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#fbb729">▲</text>
+<text x="42.0" y="211.5" textLength="310.8" lengthAdjust="spacingAndGlyphs" fill="#b82cff">notes/home/call-the-harbour-master.md</text>
+<text x="369.6" y="211.5" textLength="537.6" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">changed here and in Joplin. Yours stays, and Joplin's version is</text>
+<text x="369.6" y="229.5" textLength="638.4" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">notes/home/call-the-harbour-master.joplin-ea234a6f.md. Take from it what you</text>
+<text x="369.6" y="247.5" textLength="168.0" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">want, then delete it</text>
+<text x="16.8" y="265.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#fbb729">▲</text>
+<text x="42.0" y="265.5" textLength="268.8" lengthAdjust="spacingAndGlyphs" fill="#b82cff">2173d4cfb1b54c668d679289fe804dca</text>
+<text x="369.6" y="265.5" textLength="579.6" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">is left out: its notebook does not exist. Move it into another one in</text>
+<text x="369.6" y="283.5" textLength="210.0" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">Joplin, then import again</text>
+<text x="0.0" y="301.5" textLength="882.0" lengthAdjust="spacingAndGlyphs" fill="#8a78ac">commit 6b2d81f234b6 on main in tmp/walk/tmp/demo/notes</text></g></svg>
