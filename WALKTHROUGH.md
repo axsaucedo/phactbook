@@ -430,4 +430,4 @@ Then delete the folder `~/kb-notes`. Do not use `git revert` for that: the next 
 make test
 ```
 
-It runs the 737 checks in `tests`, which takes between 9 and 21 minutes, and says how many of them compare with a real program. `make holdout` runs 229 more in `holdout`, written apart from the code. The README says how the last run went. Read `README.md` first, then `adrs/` for why something is the way it is.
+It runs the 739 checks in `tests`, which takes between 9 and 21 minutes, and says how many of them compare with a real program. `make holdout` runs 229 more in `holdout`, written apart from the code. The README says how the last run went. Read `README.md` first, then `adrs/` for why something is the way it is.

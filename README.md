@@ -120,9 +120,9 @@ kb check joplin-notes
 
 The checks are Python tests that start the built `kb` from outside. Each one names where its expected answer comes from: a real program that runs beside it (lychee for broken links, ripgrep for search, git, Joplin's own client, Neovim), recorded data, a published text, or only our own rule. `holdout/` holds checks that were written apart from the code.
 
-On 27 December 2026, from a fresh clone on macOS with every reference present, `make test` ran 737 checks and 736 passed, and `make holdout` ran 229 and all passed. Of the 966 together, 483 compare with something that is not us: 406 with a real program run live, 4 with recorded data and 73 with a published text. The other 483 rest on our own rule.
+On 27 December 2026, on macOS, `make test` ran 727 of its 739 checks and `make holdout` 224 of its 229, and all of them passed. The other 17 need two real bases from other repositories beside the clone, and say so. Of the 951 that ran, 470 compare with something that is not us: 395 with a real program run live, 2 with recorded data and 73 with a published text. The other 481 rest on our own rule.
 
-The one that fails is the second case of `test_the_proposal_is_what_a_person_wrote` in `tests/test_real.py`. It compares the rules that `kb` proposes for a real base in another repository with rules written by hand, and that base has two more grade words today than on the day they were written. The check is left as it is.
+With the two real bases there, one check fails: the second case of `test_the_proposal_is_what_a_person_wrote` in `tests/test_real.py`. It compares the rules that `kb` proposes for a real base with rules written by hand, and that base has two more grade words today than on the day they were written. The check is left as it is.
 
 ```sh
 make setup      # needs uv: fetches the crates and the Python packages of the checks
