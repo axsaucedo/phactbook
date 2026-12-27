@@ -84,6 +84,7 @@ kb check joplin-notes
 
 - The counts it prints add up to the number of notes in the profile. Compare that number with Joplin's own.
 - Attachments, tags and revisions stay in Joplin. Encrypted notes and notes in the trash or in conflict are left out and counted.
+- It adds the line `* -text` to `.gitattributes` of the base, so that git never changes the line ends of a note.
 - It can be repeated. If a note changed on both sides, yours stays, Joplin's version is put beside it, and the report names it.
 - Do not take an import back with `git revert`. The next import would read that as you having deleted those notes, and leave them out. Start again with an empty folder.
 
