@@ -108,7 +108,7 @@ A shallow clone cuts the history and hides faults. `git rev-parse --is-shallow-r
 
 Moving old entries to an archive page is a finding. Such a base starts again with `log_since`.
 
-**On real logs:** the wiki's has 31 commits and loses nothing, by all three checks. This repository's `DECISIONS.md`, taken as if it were a log, loses 5 lines, in `7501c9e` and `1b2e484`. Those are the entries copied in from another run by mistake and a placeholder, so the rule fires on a real history too.
+**On real logs:** the wiki's has 31 commits and loses nothing, by all three checks. This repository's `DECISIONS.md`, taken as if it were a log, loses 5 lines, in `7501c9e` and `2251a2e`. Those are the entries copied in from another run by mistake and a placeholder, so the rule fires on a real history too.
 
 **For the checks:** numstat stays a reference for the simple committed cases, where it agrees. For the rest the source of truth is our own rule, and the tests must say so.
 
