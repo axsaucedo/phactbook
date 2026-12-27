@@ -2,7 +2,7 @@
 
 ## The question
 
-Can version 1 be built as the research page describes it, and is each outside reference right in the cases where we use it? The page (the research page) is desk research with some measurements. This round checks the claims that the design rests on, and nothing else.
+Can version 1 be built as the research page describes it, and is each outside reference right in the cases where we use it? The page is desk research with some measurements. This round checks the claims that the design rests on, and nothing else.
 
 ## What exists already
 
