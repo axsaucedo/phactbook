@@ -15,7 +15,8 @@ Do not POST a body with an image on http, https, file or data: the client then f
 import contextlib, json, os, re, secrets, shutil, socket, sqlite3, subprocess, time, urllib.parse, urllib.request
 from pathlib import Path
 
-CLIENT = Path("~/.joplin-bin/bin/joplin")
+# Where Joplin's own instructions put the terminal client. JOPLIN_CLIENT names another place.
+CLIENT = Path(os.environ.get("JOPLIN_CLIENT") or Path.home() / ".joplin-bin/bin/joplin")
 PRELOAD = Path(__file__).resolve().with_name("no-keychain.js")
 MARK = "made-by-joplin-ref"
 DEFAULT_PORTS = range(41184, 41195), range(27583, 27594)  # a real client, and one with --env dev, look here

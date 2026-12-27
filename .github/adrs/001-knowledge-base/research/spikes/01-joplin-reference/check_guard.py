@@ -7,11 +7,11 @@ work = Path(sys.argv[1]).resolve()
 work.mkdir(parents=True, exist_ok=True)
 link = work / "link"
 link.unlink(missing_ok=True)
-link.symlink_to("/Users/nobody")
+link.symlink_to("/home/nobody")
 foreign = work / "foreign"
 foreign.mkdir(exist_ok=True)
-refuse = ["/Users/nobody/profile", "/Users/nobody/tmp", "/Users/nobody/tmp/.config/joplin", "/Users/nobody/.joplin-x/tmp/p",
-          link / "p", foreign, "/tmp/../Users/nobody/p"]
+refuse = ["/home/nobody/profile", "/home/nobody/tmp", "/home/nobody/tmp/.config/joplin", "/home/nobody/.joplin-x/tmp/p",
+          link / "p", foreign, "/tmp/../home/nobody/p"]
 wrong = 0
 for path in refuse:
     try:
