@@ -6,7 +6,7 @@ The checks are Python tests that start the built program from outside. They say 
 
 ## A check drives the built program from outside
 
-Each check runs `target/release/kb` in a folder of its own, with its own `HOME`, config and git identity, and looks at what it prints and leaves on disk. The fixtures are `Kb` in `tests/conftest.py` and `Box` in `holdout/refs.py`. The browser runs in a pseudo-terminal, `tests/term.py`, which waits for one whole frame after each key. There are no unit tests in the Rust source.
+Each check runs `target/release/kb` in a folder of its own, with its own `HOME`, config and git identity, and looks at what it prints and leaves on disk. The fixtures are `Kb` in `tests/conftest.py` and `Box` in `holdout/refs.py`. The browser runs in a pseudo-terminal, `tests/term.py`, which waits for one whole frame after each key. There are no unit tests in the Rust source. One hook of the checks is in the program: with `KB_PAUSE=NAME=FILE` set, a write waits at the place NAME, while it holds its lock, until FILE is gone, so that a check can kill it there or act meanwhile.
 
 Why: a test that is not Rust cannot reach inside the program, so it can only check what a user would see. The named environment keeps the settings of whoever runs the checks out of them.
 
