@@ -1,5 +1,4 @@
-<!-- banner -->
-# phactbook
+<h1 align="center"><img src="docs/banner.png" alt="phactbook: notes, linked and searched" width="820"></h1>
 
 `kb` is a terminal program for knowledge bases: folders of Markdown pages in git, some written by hand and some kept by agents. A person reads, searches and edits them in a browser with three columns, and an agent uses the same program through commands with JSON. Each base states a few rules, and `kb` says where they are broken.
 
