@@ -1,0 +1,15 @@
+phactbook
+Copyright 2026 Alejandro Saucedo
+
+Licensed under the Apache License, Version 2.0. See LICENSE.
+
+The program is called kb. No code and no test text was copied from another project. What comes from others, or leans on them:
+
+- Joplin (https://joplinapp.org, by Laurent Cozic and the Joplin contributors). kb import reads the SQLite database of a Joplin profile, and kb export writes Joplin's raw export format. Both follow what Joplin's own client reads and writes. The checks start Joplin's terminal client on made-up profiles and compare with it. Joplin is not part of this repository, and kb is not part of Joplin or endorsed by it.
+- The checks also run git, ripgrep, lychee and Neovim beside kb and compare the answers. None of them is in this repository, and kb itself starts only git and your editor.
+- Two checks in tests/test_links.py use the sample notebook of zk (https://github.com/zk-org/zk, GPL-3.0) and the list of orphans that zk's own tests record. They fetch it into ./tmp when they run. It is never committed here.
+- Some expected answers are written by hand from published texts: CommonMark, GitHub Flavored Markdown, RFC 3986 and the JSON specification. The cases themselves are our own.
+- The built program links Rust crates under their own licences, which Cargo.lock names. Among them is SQLite, which is in the public domain and comes with the rusqlite crate.
+- The colours of the browser are those of phactory, a project of the same author.
+
+The pages under docs/walkthrough/demo/ and every note in the checks are made up.
