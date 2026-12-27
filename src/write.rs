@@ -271,6 +271,10 @@ impl Store {
         if let Some(p) = paths.iter().find(|p| p.contains('\n')) {
             return Err(refused(format!("{p:?} has a line break in its name")));
         }
+        // Such a part would lead a write out of the folder where the commit is built, and out of the repository.
+        if let Some(p) = paths.iter().find(|p| p.split('/').any(|part| matches!(part, "" | "." | ".."))) {
+            return Err(refused(format!("{p:?} is no path inside the repository, and nothing was written")));
+        }
         // The next staging area begins as a copy. It keeps the time of the real one, by which git knows what it must look at again.
         let (real, ours, mine) = (self.repo.dir.join("index"), self.kb.join("index"), self.kb.join("commit-index"));
         let time = fs::metadata(&real).and_then(|m| m.modified());

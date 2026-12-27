@@ -596,6 +596,29 @@ def test_a_row_that_kb_cannot_read_stops_the_import(running, two, tmp_path, tabl
 
 
 @rule
+@pytest.mark.parametrize("table", ["notes", "folders"])
+def test_an_id_that_is_no_id_of_joplin_stops_the_import(running, two, tmp_path, table):
+    """The id of a note becomes a part of the name of its page. No client that we know writes such an id, so SQL does."""
+    kb, root, work, home, n, add = two
+    first, second = (running.note("index", f"first {SECRET}\n", work) for _ in range(2))  # this title takes the id into the name
+    p = running.copy(tmp_path / "rest")
+    beside = tmp_path / "beside.md"
+    beside.write_text("ORIGINAL")
+    # Going up from the root of the disk stays there, so this id names the file from wherever the page is written.
+    out = "/" + "../" * 40 + str(beside)[1:-3]
+    if table == "notes":
+        sql(p, ("update notes set id = ? where id = ?", (out[:8] + "x", first)), ("update notes set id = ? where id = ?", (out, second)))  # the first takes the short name
+    else:
+        sql(p, ("update folders set id = '../x' where id = ?", (work,)), ("update notes set parent_id = '../x' where parent_id = ?", (work,)))
+    before, commit = state(p.dir), kb.git(root, "rev-parse", "HEAD", ok=False)
+    r = kb("import", p.data, "notes", code=3)
+    assert r.out == "" and SECRET.lower() not in r.err.lower(), r.err
+    assert beside.read_text() == "ORIGINAL" and not list(tmp_path.rglob("..md")) and not list(root.rglob("*.md"))
+    assert state(p.dir) == before and kb.git(root, "rev-parse", "HEAD", ok=False) == commit and kb.git(root, "status", "--porcelain") == ""
+    assert not (root / ".git/kb/tree").exists()
+
+
+@rule
 def test_hundreds_of_pages_land_at_once(running, two, tmp_path):
     kb, root, work, home, n, add = two
     p = running.copy(tmp_path / "rest")

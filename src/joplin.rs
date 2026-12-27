@@ -241,7 +241,13 @@ struct Profile {
 const NOTE: &str = "id parent_id title body user_created_time user_updated_time is_todo todo_due todo_completed author source_url markup_language \
                     encryption_applied is_conflict deleted_time source_application latitude longitude altitude";
 
+/// How Joplin writes the id of a note or a notebook.
+fn is_id(id: &str) -> bool {
+    id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 /// Refuses a value of another kind than its column has, which would else become an empty text or the year 1970 without a word.
+/// And an id of another form, since the id of a note becomes a part of the name of its page.
 fn sound(p: &Profile) -> Res<()> {
     const TEXT: [&str; 7] = ["id", "parent_id", "title", "body", "author", "source_url", "source_application"];
     for (what, item) in p.notes.iter().map(|n| ("note", n)).chain(p.books.values().map(|b| ("notebook", b))) {
@@ -255,6 +261,11 @@ fn sound(p: &Profile) -> Res<()> {
             let kind = if TEXT.contains(column) { "stored as text in UTF-8" } else { "a number" };
             let row = format!("the {what} {} has a {column} that is not {kind}", item.text("id"));
             return Err(refused(format!("{row}, so kb cannot take it over whole, and nothing was imported")));
+        }
+        if !is_id(item.text("id")) {
+            // Shown as a string of Rust, since such an id may hold anything.
+            let row = format!("a {what} has the id {:?}, which is not 32 hex digits as Joplin writes them", item.text("id"));
+            return Err(refused(format!("{row}, so this is no database that Joplin made, and nothing was imported")));
         }
     }
     Ok(())
@@ -491,7 +502,6 @@ fn compare(base: &Base, head: &str, p: &Profile, with_exported: bool) -> Res<Don
     let id = |page: &str| Some(format!("{}/{page}", base.name));
     for (page, version) in pages.into_iter().zip(versions) {
         let Some(sheet) = fs::read(base.root.join(page)).ok().and_then(|raw| Sheet::read(&raw)) else { continue };
-        let is_id = |id: &str| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit());
         if sheet.get("joplin_id").map_or_else(|| sheet.own() && sheet.extra.iter().any(|l| l.contains("joplin_id")), |id| !is_id(id)) {
             let message = "has a joplin_id that kb cannot read, so its note counts as one without a page. Write it as one line, joplin_id: ID";
             done.reports.push(Report { page: id(page), note: None, message: message.into() });
