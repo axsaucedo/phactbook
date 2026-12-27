@@ -130,7 +130,7 @@ make test       # 21 minutes in that run, on a busy machine
 make holdout    # 10 minutes
 ```
 
-A check whose reference is not on your machine is reported as not run, with the reason, and never as passed. The references are `rg`, `lychee`, `nvim`, `node` with Joplin's terminal client in `~/.joplin-bin` or at `JOPLIN_CLIENT`, and two real bases from two other repositories, looked for beside the clone or under `KB_REAL_BASES`. Two checks fetch the sample notebook of zk from GitHub.
+A check whose reference is not on your machine is reported as not run, with the reason, and never as passed. The references are `rg`, `lychee`, `nvim`, `node` with Joplin's terminal client in `~/.joplin-bin` or at `JOPLIN_CLIENT`, and two real bases from two other repositories, looked for beside the clone or under `KB_REAL_BASES`. The checks in `tests/test_real.py` and a few others need those two bases, which are not part of this repository, so without them they do not run. Two checks fetch the sample notebook of zk from GitHub.
 
 [adrs/](adrs/README.md) says how `kb` is built and why.
 
