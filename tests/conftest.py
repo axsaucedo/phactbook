@@ -6,9 +6,11 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 KB = ROOT / "target/release/kb"
-# The two real bases of the owner that the run may read, and never write.
-WIKI = Path(".github/adrs/001-software-factories/research")
-PHACTORY = Path("kb")
+# Two real bases, in checkouts of two other repositories. They are read and never written.
+# They are looked for beside this checkout, or in the folder that KB_REAL_BASES names. Without them their checks do not run.
+REAL = Path(os.environ.get("KB_REAL_BASES") or ROOT.parent)
+WIKI = REAL / "software-factories/.github/adrs/001-software-factories/research"
+PHACTORY = REAL / "agentic-multiplexer/kb"
 
 
 class Kb:
