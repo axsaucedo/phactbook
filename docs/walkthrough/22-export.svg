@@ -1,14 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1028 218" width="1028" height="218"><rect width="100%" height="100%" rx="8" fill="#10081c"/><g transform="translate(10 10)" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="14" xml:space="preserve"><rect x="0.0" y="0" width="1008.0" height="18" fill="#370d4d"/>
-<text x="0.0" y="13.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#b82cff">export</text>
-<text x="67.2" y="13.5" textLength="184.8" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">7 notes in 4 notebooks</text>
-<text x="0.0" y="31.5" textLength="1008.0" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">The files are in tmp/demo/back. All notes come as new ones, under one</text>
-<text x="0.0" y="49.5" textLength="327.6" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">new notebook: From kb 2026-12-25 122927</text>
-<text x="0.0" y="67.5" textLength="268.8" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">Take one of these three ways in:</text>
-<text x="0.0" y="85.5" textLength="134.4" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">The desktop app:</text>
-<text x="151.2" y="85.5" textLength="302.4" lengthAdjust="spacingAndGlyphs" fill="#b82cff">File &gt; Import &gt; RAW, and this folder</text>
-<text x="0.0" y="103.5" textLength="142.8" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">An empty profile:</text>
-<text x="0.0" y="121.5" textLength="789.6" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">joplin batch "tmp/demo/back/into-empty.txt"</text>
-<text x="0.0" y="139.5" textLength="319.2" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">A profile in use, all in one notebook:</text>
-<text x="0.0" y="157.5" textLength="781.2" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">joplin batch "tmp/demo/back/into-used.txt"</text>
-<text x="0.0" y="175.5" textLength="882.0" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">Then compare: 'status' of Joplin must count 7 notes there. Tags, attachments and places are not in pages.</text>
-<text x="0.0" y="193.5" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#8a78ac">Nothing needs you.</text></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1028 218" width="1028" height="218"><rect width="100%" height="100%" rx="8" fill="#10081c"/><g transform="translate(10 10)" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="14" xml:space="preserve"><g transform="translate(0 0)"><rect x="0.0" width="1008.0" height="18" fill="#370d4d"/><text x="0.0" y="13.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#b82cff">export</text><text x="67.2" y="13.5" textLength="184.8" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">7 notes in 4 notebooks</text></g>
+<g transform="translate(0 18)"><text x="0.0" y="13.5" textLength="957.6" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">The files are in /private/tmp/phactbook/tmp/demo/back. All notes come as new ones, under one new notebook: From kb</text></g>
+<g transform="translate(0 36)"><text x="0.0" y="13.5" textLength="142.8" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">2026-12-27 125513</text></g>
+<g transform="translate(0 54)"><text x="0.0" y="13.5" textLength="268.8" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">Take one of these three ways in:</text></g>
+<g transform="translate(0 72)"><text x="0.0" y="13.5" textLength="134.4" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">The desktop app:</text><text x="151.2" y="13.5" textLength="302.4" lengthAdjust="spacingAndGlyphs" fill="#b82cff">File &gt; Import &gt; RAW, and this folder</text></g>
+<g transform="translate(0 90)"><text x="0.0" y="13.5" textLength="142.8" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">An empty profile:</text></g>
+<g transform="translate(0 108)"><text x="0.0" y="13.5" textLength="554.4" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">joplin batch "/private/tmp/phactbook/tmp/demo/back/into-empty.txt"</text></g>
+<g transform="translate(0 126)"><text x="0.0" y="13.5" textLength="319.2" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">A profile in use, all in one notebook:</text></g>
+<g transform="translate(0 144)"><text x="0.0" y="13.5" textLength="546.0" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">joplin batch "/private/tmp/phactbook/tmp/demo/back/into-used.txt"</text></g>
+<g transform="translate(0 162)"><text x="0.0" y="13.5" textLength="882.0" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">Then compare: 'status' of Joplin must count 7 notes there. Tags, attachments and places are not in pages.</text></g>
+<g transform="translate(0 180)"><text x="0.0" y="13.5" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#8a78ac">Nothing needs you.</text></g></g></svg>

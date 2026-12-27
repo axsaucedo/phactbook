@@ -1,20 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1028 164" width="1028" height="164"><rect width="100%" height="100%" rx="8" fill="#10081c"/><g transform="translate(10 10)" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="14" xml:space="preserve"><rect x="0.0" y="0" width="1008.0" height="18" fill="#370d4d"/>
-<text x="0.0" y="13.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#b82cff">harbour</text>
-<text x="75.6" y="13.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">8 pages</text>
-<text x="151.2" y="13.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#ff5c5c">1 error</text>
-<text x="226.8" y="13.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#fbb729">3 notes</text>
-<text x="0.0" y="31.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#b82cff">storms.md</text>
-<text x="16.8" y="49.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#ff5c5c">✕</text>
-<text x="42.0" y="49.5" textLength="117.6" lengthAdjust="spacingAndGlyphs" fill="#8a78ac">3  broken-link</text>
-<text x="176.4" y="49.5" textLength="252.0" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">the link gate.md leads nowhere</text>
-<text x="16.8" y="67.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#fbb729">▲</text>
-<text x="42.0" y="67.5" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#8a78ac">1  ungraded</text>
-<text x="176.4" y="67.5" textLength="562.8" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">the page states a number and has no grade: measured, read, reported</text>
-<text x="0.0" y="85.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#b82cff">buoy.md</text>
-<text x="16.8" y="103.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#fbb729">▲</text>
-<text x="42.0" y="103.5" textLength="117.6" lengthAdjust="spacingAndGlyphs" fill="#8a78ac">1  not-reached</text>
-<text x="176.4" y="103.5" textLength="344.4" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">no way of links leads here from README.md</text>
-<text x="16.8" y="121.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#fbb729">▲</text>
-<text x="42.0" y="121.5" textLength="117.6" lengthAdjust="spacingAndGlyphs" fill="#8a78ac">1  no-links-to</text>
-<text x="176.4" y="121.5" textLength="260.4" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">no other page links to this one</text>
-<text x="0.0" y="139.5" textLength="571.2" lengthAdjust="spacingAndGlyphs" fill="#8a78ac">This checks the shape of the pages, and not whether a claim is true.</text></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1028 164" width="1028" height="164"><rect width="100%" height="100%" rx="8" fill="#10081c"/><g transform="translate(10 10)" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="14" xml:space="preserve"><g transform="translate(0 0)"><rect x="0.0" width="1008.0" height="18" fill="#370d4d"/><text x="0.0" y="13.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#b82cff">harbour</text><text x="75.6" y="13.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">8 pages</text><text x="151.2" y="13.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#ff5c5c">1 error</text><text x="226.8" y="13.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#fbb729">3 notes</text></g>
+<g transform="translate(0 18)"><text x="0.0" y="13.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#b82cff">storms.md</text></g>
+<g transform="translate(0 36)"><text x="16.8" y="13.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#ff5c5c">✕</text><text x="42.0" y="13.5" textLength="117.6" lengthAdjust="spacingAndGlyphs" fill="#8a78ac">3  broken-link</text><text x="176.4" y="13.5" textLength="252.0" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">the link gate.md leads nowhere</text></g>
+<g transform="translate(0 54)"><text x="16.8" y="13.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#fbb729">▲</text><text x="42.0" y="13.5" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#8a78ac">1  ungraded</text><text x="176.4" y="13.5" textLength="562.8" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">the page states a number and has no grade: measured, read, reported</text></g>
+<g transform="translate(0 72)"><text x="0.0" y="13.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#b82cff">buoy.md</text></g>
+<g transform="translate(0 90)"><text x="16.8" y="13.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#fbb729">▲</text><text x="42.0" y="13.5" textLength="117.6" lengthAdjust="spacingAndGlyphs" fill="#8a78ac">1  not-reached</text><text x="176.4" y="13.5" textLength="344.4" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">no way of links leads here from README.md</text></g>
+<g transform="translate(0 108)"><text x="16.8" y="13.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#fbb729">▲</text><text x="42.0" y="13.5" textLength="117.6" lengthAdjust="spacingAndGlyphs" fill="#8a78ac">1  no-links-to</text><text x="176.4" y="13.5" textLength="260.4" lengthAdjust="spacingAndGlyphs" fill="#ded4f0">no other page links to this one</text></g>
+<g transform="translate(0 126)"><text x="0.0" y="13.5" textLength="571.2" lengthAdjust="spacingAndGlyphs" fill="#8a78ac">This checks the shape of the pages, and not whether a claim is true.</text></g></g></svg>
