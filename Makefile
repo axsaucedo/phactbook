@@ -1,5 +1,9 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup build run test holdout lint forbidden count
+.PHONY: help setup build run test holdout lint forbidden count pictures clean install start serve tests
+
+install: setup
+start serve: run
+tests: test
 
 # pytest makes its folder ./tmp/pytest, but not ./tmp itself
 PYTEST := mkdir -p tmp && uv run --locked python -m pytest
@@ -36,6 +40,13 @@ forbidden: # a name of FORBIDDEN.md may not be a crate, nor a program that the s
 	for n in $$names; do \
 	  if grep -Fxq "name = \"$$n\"" $(LOCK) || grep -rnE "\"([^\"]*/)?$$n\"" $(SRC); then echo "forbidden: $$n"; exit 1; fi; \
 	done; echo "forbidden list: none of $$(echo $$names | wc -w | tr -d ' ') names is used"
+
+pictures: build ## draw the pictures of WALKTHROUGH.md and the films of the README again
+	uv run --locked python docs/walkthrough/render.py
+
+clean: ## remove what was built and what the checks left in ./tmp, but not the settings of make run
+	cargo clean
+	rm -rf tmp/pytest-test tmp/pytest-holdout tmp/pytest-cache tmp/demo
 
 # A commit that touches two kinds counts in both. Lock files count as commits but not as lines, since nobody writes them.
 count: ## commits and changed lines, as product, checks and records
