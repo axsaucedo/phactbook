@@ -88,7 +88,7 @@ def test_the_wiki_as_it_was_gives_the_recorded_counts(shared_kb, past):
     assert found["broken-link"] == 100 and found["not-listed"] == 46 and found["log-rewritten"] == 0
 
 
-@pytest.mark.rule  # counted in spike 04 and in docs/DECISIONS.md with another program of ours
+@pytest.mark.rule  # counted in spike 04 and with another program of ours; a grade in a heading counts, so 33 and not the 37 of the spike
 def test_the_wiki_as_it_was_gives_the_counts_of_our_own_rules(shared_kb, past):
     wiki = past(WIKI, "5e5c654456318b7b55e555f2f544ed557c086220")
     found = counted(shared_kb, wiki, "wiki", HAND + 'complete = "reached"\n')
