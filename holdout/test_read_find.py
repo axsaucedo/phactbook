@@ -3,26 +3,25 @@ import random, re
 
 import pytest
 
-from refs import PHACTORY, WIKI, edit, git_pages, put, rg
+from refs import REAL, edit, git_pages, put, rg
 
 
 @pytest.mark.live
-@pytest.mark.parametrize("real", [WIKI, PHACTORY], ids=["wiki", "phactory"])
-def test_the_same_pages_as_ripgrep_on_a_real_base(box, real):
-    if not real.is_dir():
-        pytest.skip(f"not run: {real} is not here")
-    name = box.add(real, "--accept")
-    texts = [(real / p).read_text(errors="replace") for p in sorted(git_pages(real))]
+def test_the_same_pages_as_ripgrep_on_a_real_base(box):
+    if not REAL:
+        pytest.skip("not run: KB_REAL_BASE names no real base")
+    name = box.add(REAL, "--accept")
+    texts = [(REAL / p).read_text(errors="replace") for p in sorted(git_pages(REAL))]
     pick = random.Random(24)
     words = pick.sample(sorted({w for t in texts for w in re.findall(r"\w{4,}", t)}), 8)
     lines = [x.split() for t in texts for x in t.splitlines() if len(x.split()) > 8 and "  " not in x.strip()]
     phrases = [" ".join(x[2:5]) for x in pick.sample(lines, 4)]
     pairs = [pick.sample(sorted(set(re.findall(r"\w{5,}", pick.choice([t for t in texts if len(t) > 500])))), 2) for _ in range(6)]
     for query in [*([w] for w in words + phrases), *pairs, ["AGENT", "test"], ["**"], ["](", "http"], ["zqxjkv"]]:
-        for _ in range(3):  # Others write into the wiki while this runs, so ask the reference before and after.
-            before = rg(real, *query)
+        for _ in range(3):  # Others may write into the base while this runs, so ask the reference before and after.
+            before = rg(REAL, *query)
             got = box.find("--base", name, "--", *query)
-            if before == rg(real, *query):
+            if before == rg(REAL, *query):
                 break
         assert sorted(got) == sorted(f"{name}/{p}" for p in before), query
 

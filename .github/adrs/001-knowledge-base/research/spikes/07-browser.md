@@ -6,7 +6,7 @@
 
 ## What was run
 
-Two programs share one file ([app.rs](07-browser/app.rs), 221 lines: pages, wrapping, links, the way back, keys) and differ only in drawing: [with-ratatui](07-browser/with-ratatui/src/main.rs) and [crossterm-alone](07-browser/crossterm-alone/src/main.rs). The base is 50 made-up pages. The Mac had a load average of 107 to 140 on 10 cores throughout. Run from the worktree root, with `S` set to this folder's `07-browser`:
+Two programs share one file ([app.rs](07-browser/app.rs), 221 lines: pages, wrapping, links, the way back, keys) and differ only in drawing: [with-ratatui](07-browser/with-ratatui/src/main.rs) and [crossterm-alone](07-browser/crossterm-alone/src/main.rs). The base is 50 made-up pages. The Mac was busy throughout. Run from the worktree root, with `S` set to this folder's `07-browser`:
 
 ~~~sh
 for p in with-ratatui crossterm-alone; do CARGO_TARGET_DIR=$PWD/tmp/target cargo build --release -j 2 --manifest-path $S/$p/Cargo.toml; done
@@ -92,7 +92,7 @@ So `make test` uses the pseudo-terminal only.
 
 ## ph view
 
-- **`ph view --tab` takes the focus.** Called once from a shell here, it brought its new tab to the front. After `ph close` the front was the tab beside it and not the one the owner had before. `ph focus` was not allowed, so his view was left there: it was on `factory` and is now on `friction-miner`.
+- **`ph view --tab` takes the focus.** Called once from a shell here, it brought its new tab to the front. After `ph close` the front was the tab beside it and not the one the owner had before.
 - For that reason the real command was **not** called from the program. A stand-in named `ph` shows that the program asks for `view --tab FILE` when `PH_PANE` is set, prints the answer and goes on. Without `PH_PANE` it says "not in ph".
 - For the built tool, use plain `ph view FILE`, the popup, when a person presses the key: it floats over the tab he is in, so there is no other tab to come back from. This is read from `ph skill`, **not tried**. An agent's command must never call it.
 - **Can it give back the link somebody followed?** Not by anything `ph help view` says. `--wait` returns the notes, or `closed, no notes`, which is what came back here. No link was followed in it, so this is read and not measured. Our browser therefore follows links itself, and `ph view` is only for reading one page.

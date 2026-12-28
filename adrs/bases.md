@@ -8,7 +8,7 @@ A base is a folder of Markdown pages with a few written rules. `kb` lists its pa
 
 There is no database, no index file of ours and no server. Every command lists and reads the pages again.
 
-Why: an index is a second truth that goes stale when an agent or an editor changes a file. Real bases are small enough: a wiki of 169 pages is listed, read and searched in about 55 ms, most of it git.
+Why: an index is a second truth that goes stale when an agent or an editor changes a file. Real bases are small enough: a whole wiki is listed, read and searched in about 55 ms, most of it git.
 
 ## One list of pages for everything
 

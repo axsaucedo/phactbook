@@ -72,7 +72,7 @@ It draws exactly one frame for each event, between the marks of synchronized out
 
 ## Why
 
-- He keeps the program open all day and agents call it many times an hour, so start and rest must cost nothing. The spike rests at 0 wake-ups and 3.3 MB.
+- The program may stay open for long and agents call it often, so start and rest must cost nothing. The spike rests at 0 wake-ups and 3.3 MB.
 - ratatui costs 172 KB and saves the arithmetic of wide letters, where the one drawing bug of the spike was.
 - Python drives the checks because the references are driven from there already, and a test that is not Rust cannot reach inside the program.
 

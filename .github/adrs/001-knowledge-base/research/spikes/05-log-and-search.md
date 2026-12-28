@@ -6,7 +6,7 @@
 
 ## What was run
 
-git 2.54.0 (Apple), ripgrep 15.1.0, Python 3.13, Rust 1.95 with `regex` 1.13.2. Scripts are in [05-log-and-search/](05-log-and-search/). The right answers are our own rule, written into the scripts beside each case. Two things changed after a first run. Our log rule first compared every old version with the file, which made a repair a finding, so it was rewritten and two cases about repairs were added. The ripgrep command first picked pages with `-t`, which brought a hidden page in. The real bases were only read: the research wiki at `5e5c654` and phactory's `kb/` at `7f631bc`.
+git 2.54.0 (Apple), ripgrep 15.1.0, Python 3.13, Rust 1.95 with `regex` 1.13.2. Scripts are in [05-log-and-search/](05-log-and-search/). The right answers are our own rule, written into the scripts beside each case. Two things changed after a first run. Our log rule first compared every old version with the file, which made a repair a finding, so it was rewritten and two cases about repairs were added. The ripgrep command first picked pages with `-t`, which brought a hidden page in. The real bases were only read: a wiki of Markdown pages and phactory's `kb/` at `7f631bc`.
 
 From the worktree root, with `S` set to this folder's `05-log-and-search`, `WIKI` and `KB` to the two bases, and `F` to `tmp/target/release/find`:
 
@@ -39,7 +39,7 @@ How a program asks git:
 
 What follows from it:
 
-- **Newest first or newest last does not matter,** and needs no setting. The wiki's log is newest last, by day, and says so in its second line. No real log with the newest entry on top was at hand, so that is tested on made-up logs only.
+- **Newest first or newest last does not matter,** and needs no setting. The real log that we read is newest last. No real log with the newest entry on top was at hand, so that is tested on made-up logs only.
 - **The final newline does not matter.** Text glued to a last line that had none is a finding, because it does change that line.
 - **A typo is free until the commit.** After it, a fix is a finding, also on the same day. A grace period would let an agent rewrite a whole day, and commit dates can be set freely. Fix it with a new line.
 - **A finding can be cleared** by putting the old line back. Numstat would report it for ever.
@@ -108,7 +108,7 @@ A shallow clone cuts the history and hides faults. `git rev-parse --is-shallow-r
 
 Moving old entries to an archive page is a finding. Such a base starts again with `log_since`.
 
-**On real logs:** the wiki's has 31 commits and loses nothing, by all three checks. This repository's `DECISIONS.md`, taken as if it were a log, loses 5 lines, in `7501c9e` and `2251a2e`. Those are the entries copied in from another run by mistake and a placeholder, so the rule fires on a real history too.
+**On real logs:** the wiki's loses nothing, by all three checks. This repository's `DECISIONS.md`, taken as if it were a log, loses 5 lines, in `7501c9e` and `2251a2e`. Those are the entries copied in from another run by mistake and a placeholder, so the rule fires on a real history too.
 
 **For the checks:** numstat stays a reference for the simple committed cases, where it agrees. For the rest the source of truth is our own rule, and the tests must say so.
 
@@ -126,15 +126,15 @@ There are no options for matching. `--base` and `--json` are the only ones neede
 
 Why these defaults, measured:
 
-| Choice | wiki, 169 pages | `kb/`, 16 pages |
-|---|---|---|
-| Smart case would lose pages for this many capitalised words | 1,749 of 2,311 | 193 of 263 |
-| of these, more than half of the pages | 1,484 | 132 |
-| 300 pairs of words, each taken from one page: pages that hold both | 4,912 | 729 |
-| the same, both on one line | 876 | 135 |
-| Words of file names that the page's own text lacks | 17 of 350 | 2 of 21 |
+| Choice | `kb/`, 16 pages |
+|---|---|
+| Smart case would lose pages for this many capitalised words | 193 of 263 |
+| of these, more than half of the pages | 132 |
+| 300 pairs of words, each taken from one page: pages that hold both | 729 |
+| the same, both on one line | 135 |
+| Words of file names that the page's own text lacks | 2 of 21 |
 
-- **Never smart case.** `Search` finds 123 pages of the wiki in any case and 14 as typed. A person who types a capital does not expect that.
+- **Never smart case.** In the wiki too, `Search` as typed finds only a small part of the pages that hold it in any case. A person who types a capital does not expect that.
 - **Whole page, not one line.** One line loses four of five pages.
 - **File names count,** because the title of an imported note may stand nowhere else. Folder names do not: a word like the folder's name would find everything in it. If the import puts titles in the front matter, they are found there too.
 - Front matter also means that a word like `created` finds every imported note. That is what an exact search does.
@@ -148,7 +148,7 @@ rg --no-config --no-ignore-dot --text -l -i -F -e WORD .       # keep only paths
 rg --no-config --no-ignore-dot --files .                       # keep only .md, then match WORD against the bare names
 ~~~
 
-191 of 191 queries agree on the wiki and on `kb/` (41 single words and phrases, 150 random pairs and triples, fixed seed). 88 and 78 of them find something. The queries with no result weigh little.
+191 of 191 queries agree on the wiki and on `kb/` (41 single words and phrases, 150 random pairs and triples, fixed seed). Fewer than half of them find something. The queries with no result weigh little.
 
 Traps in starting it:
 
@@ -211,19 +211,19 @@ Which side is right for us:
 | Not UTF-8 | rg: search the bytes. The words in ASCII are found, the broken ones not. |
 | Windows line ends | no difference |
 | Letter case | rg. Lowering text turns a Greek sigma at the end of a word into another letter and misses matches. `ß` is not `ss`, and `İ` is not `i`, on either side. |
-| é as one or as two characters | Neither finds the other form. No page of the two bases has the split form, so version 1 leaves it. |
+| é as one or as two characters | Neither finds the other form. Version 1 leaves it. |
 | Hidden files and folders | rg: not pages, as in spike 04 |
 | Ignored files | git's list. rg leaves out a page that is committed although `.gitignore` names it. This is the one place where the reference is wrong for us. |
 | `.ignore` files | ours: they are rg's own idea, so `--no-ignore-dot` |
 | `.MD`, symbolic links | not pages |
 
-A page that is not UTF-8, or has a NUL byte, is worth a line in `kb check`. The two bases have no page with a NUL byte, a carriage return or split letters.
+A page that is not UTF-8, or has a NUL byte, is worth a line in `kb check`.
 
 ## 4. Time without an index
 
-A new process each time, 15 in a row, load average above 100, so the best and the median count.
+A new process each time, 15 in a row, on a busy machine, so the best and the median count.
 
-| | wiki, 169 pages, 1.4 MB | ten copies, 1,690 pages, 14 MB |
+| | the wiki | ten copies of it |
 |---|---|---|
 | our program, wall | 41 ms best, 55 median | 111 best, 197 median |
 | our program, CPU | 30 ms | 110 ms |

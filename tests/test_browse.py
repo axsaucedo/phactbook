@@ -11,7 +11,7 @@ import sys
 import time
 
 import pytest
-from conftest import KB, WIKI, need
+from conftest import KB, REAL, need
 from term import Term
 
 NEON, DEEP, CHOSEN = "b82cff", "370d4d", "32224d"
@@ -651,14 +651,14 @@ def test_a_paste_is_one_text_and_never_keys(sea, open_):
 
 
 @pytest.mark.live
-def test_a_search_of_the_real_wiki_finds_what_ripgrep_finds(kb, open_):
-    need(shutil.which("rg") and WIKI.is_dir(), "ripgrep or the wiki")
-    kb("add", WIKI, "--accept", "--name", "wiki")
+def test_a_search_of_a_real_base_finds_what_ripgrep_finds(kb, open_):
+    need(shutil.which("rg") and REAL, "ripgrep or a real base, named by KB_REAL_BASE,")
+    kb("add", REAL, "--accept", "--name", "real")
     t = open_(kb)
-    pages = {p["path"] for p in kb.json("pages", "wiki")}
-    for word in ("harness", "Überblick", "tokens per"):
-        files = subprocess.run(["rg", "-liF", "--hidden", "--no-ignore", word, WIKI], capture_output=True, text=True).stdout.split("\n")
-        found = {os.path.relpath(f, WIKI) for f in files if f} & pages
+    pages = {p["path"] for p in kb.json("pages", "real")}
+    for word in ("page", "Über", "of the"):
+        files = subprocess.run(["rg", "-liF", "--hidden", "--no-ignore", word, REAL], capture_output=True, text=True).stdout.split("\n")
+        found = {os.path.relpath(f, REAL) for f in files if f} & pages
         named = {p for p in pages if word.lower() in os.path.basename(p).lower()}
         t.press("/", f'"', *word, '"')
         assert int(t.title(1).split()[-1]) == len(found | named), word

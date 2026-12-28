@@ -42,8 +42,8 @@ A missing `links` means `markdown`. Grades are written as the bare word, `src` f
 ## Why
 
 - One fixed rule set would call a healthy base broken: the real ones link in three ways.
-- All eight bases together are 6 MB. The whole wiki is listed, read and searched in about 55 ms, most of it git.
-- `listed` and `reached` differ on real bases: the wiki has 46 pages that break the first and 11 that break the second.
+- Bases are small enough to be read each time. A whole wiki is listed, read and searched in about 55 ms, most of it git.
+- `listed` and `reached` differ on real bases: many more pages of a wiki break the first than the second.
 - A proposal rests on two real bases, so a person accepts it.
 
 ## Consequences

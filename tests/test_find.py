@@ -7,7 +7,7 @@ from pathlib import Path
 from shutil import which
 
 import pytest
-from conftest import PHACTORY, WIKI, need, put
+from conftest import REAL, need, put
 
 # --text: a NUL byte hides nothing. Pages are picked from the answer by name, since -g and -t bring ignored and hidden files back.
 RG = ["rg", "--no-config", "--no-ignore-dot", "--text"]
@@ -45,19 +45,18 @@ def paths(pages):
 
 
 @pytest.mark.live
-@pytest.mark.parametrize("path", [WIKI, PHACTORY], ids=["wiki", "phactory"])
-def test_the_real_bases_give_the_pages_of_ripgrep(kb, path):
-    need(path.is_dir(), str(path))
-    kb("add", path, "--name", "real", "--accept")
+def test_a_real_base_gives_the_pages_of_ripgrep(kb):
+    need(REAL, "a real base, named by KB_REAL_BASE,")
+    kb("add", REAL, "--name", "real", "--accept")
     dice = random.Random(5)
-    rows = [row for p in kb.json("pages") for row in (path / p["path"]).read_text().splitlines() if len(row.split()) > 6]
+    rows = [row for p in kb.json("pages") for row in (REAL / p["path"]).read_text().splitlines() if len(row.split()) > 6]
     words = dice.sample(sorted({w for row in rows for w in re.findall(r"[^\W\d_]{4,}", row)}), 12)
     phrases = [" ".join(row.split(" ")[1:4]) for row in dice.sample(rows, 8)]
     terms = [t for t in [*words, *phrases, "e", "LOG", "|", "**measured**", ".md)", "zzzzqq"] if t.strip()]
     some = 0
     for query in [(t,) for t in terms] + [tuple(dice.sample(terms, dice.choice((2, 2, 3)))) for _ in range(20)]:
         found = paths(find(kb, "--", *query))
-        assert found == by_rg(path, query), query
+        assert found == by_rg(REAL, query), query
         some += bool(found)
     assert some > 20
 

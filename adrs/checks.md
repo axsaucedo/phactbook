@@ -32,7 +32,7 @@ Letter case of links, raw HTML, grades, the log and everything the browser draws
 
 ## A reference that is absent is never a pass
 
-A check whose reference is not there is counted as not run, with the reason, and never as passed. Joplin's client is looked for in `~/.joplin-bin/bin/joplin` or where `JOPLIN_CLIENT` says. Some checks read two real bases in checkouts of two other repositories, beside this one or under `KB_REAL_BASES`. Two checks fetch zk's sample notebook into `./tmp`, since it is GPL and is not kept here.
+A check whose reference is not there is counted as not run, with the reason, and never as passed. Joplin's client is looked for in `~/.joplin-bin/bin/joplin` or where `JOPLIN_CLIENT` says. Some checks read a real base, the folder in git that `KB_REAL_BASE` names, and there is no default. Two checks fetch zk's sample notebook into `./tmp`, since it is GPL and is not kept here.
 
 Why: a green run on a machine without the references would otherwise claim what it did not check.
 

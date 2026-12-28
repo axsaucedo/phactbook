@@ -10,10 +10,8 @@ import pytest
 REPO = Path(__file__).resolve().parents[1]
 KB = Path(os.environ.get("KB_BIN") or REPO / "target/release/kb").resolve()
 SLOW = 120  # Seconds. The machine is shared, so this only ends a hang.
-# Two real bases, in checkouts of two other repositories, beside this one or in the folder that KB_REAL_BASES names.
-REAL = Path(os.environ.get("KB_REAL_BASES") or REPO.parent)
-WIKI = REAL / "research-wiki/.github/adrs/001-research-wiki/research"
-PHACTORY = REAL / "agentic-multiplexer/kb"
+# A real base: the folder in git that KB_REAL_BASE names. Without the variable its checks do not run.
+REAL = Path(os.environ["KB_REAL_BASE"]).resolve() if os.environ.get("KB_REAL_BASE") else None
 TOOLS = os.environ["PATH"]  # kb never gets this PATH, only the references do
 # Anything below a space but tab and line ends, DEL, and the second set of control codes.
 CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")

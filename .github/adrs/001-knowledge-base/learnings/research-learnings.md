@@ -1,6 +1,6 @@
 # Learnings of the research phase
 
-- 2026-12-24. A bare `joplin version` in the owner's shell opens his real profile, because the name is an alias. Survey tools with `type` first.
+- 2026-12-24. A bare `joplin version` can open a real profile, because the name may be an alias. Survey tools with `type` first.
 - 2026-12-24. The Joplin gate holds: 18 of 18 notes, rerun twice. The raw export silently leaves out trash, conflicts, notes without a notebook, unlinked attachments and unused tags, so the import needs the profile's own rows as a second reference.
 - 2026-12-24. Joplin's command line import into a profile that has any notebook drops the notebooks of the export and puts every note in one. Every id is new on import. The way back must handle both on purpose.
 - 2026-12-24. Backslash-n in a title becomes a line break on Joplin's import.
@@ -8,7 +8,7 @@
 - 2026-12-24. On macOS a file "exists" under the wrong letter case, and lychee inherits that. Names are compared with the folder listing.
 - 2026-12-24. A copy of a base shows broken links that are not there, because links out of the folder lose their target. A base is checked where it lies.
 - 2026-12-24. "Listed in the index" and "reached from the index" are two rules. Removing an index line often leaves the page reached through another page. The rules file needs the choice.
-- 2026-12-24. Grades are findings per page. Per claim the wiki would give 2,309.
+- 2026-12-24. Grades are findings per page. Per claim there would be far too many.
 - 2026-12-24. zk's recorded orphan list agrees with ours, 11 of 11. It is GPL, so a check fetches it and does not commit it.
 - 2026-12-24. A script that changes folder into a worktree and then removes the worktree breaks its own later commands. Use `git -C`.
 - 2026-12-24. Plain `git add` and `git commit` with paths commits other people's uncommitted text in the index and the log. The write is built in a temporary index and lands by `git update-ref` with the old value.
@@ -17,7 +17,7 @@
 - 2026-12-24. A log without a final newline makes `git log --numstat` count the next append as one removed line.
 - 2026-12-24. The research page's rule "any removed line is a finding" does not hold. numstat misses uncommitted edits, merges that drop a line, and files marked -diff, and it never forgives a repair. The log check is our own walk of the versions.
 - 2026-12-24. `rg -g '*.md'` and `rg -t` bring hidden files back, and rg reads standard input when it gets no path. The reference command is written down in spike 05.
-- 2026-12-24. Smart case loses pages: "Search" finds 123 wiki pages in any case and 14 as typed. Case never matters in kb.
+- 2026-12-24. Smart case loses pages: "Search" as typed finds only a small part of the pages that hold it in any case. Case never matters in kb.
 - 2026-12-24. rg leaves out a committed page that .gitignore names. git's list is right there, and the reference is wrong.
 - 2026-12-24. A Joplin profile is read with `mode=ro`, never `immutable`: immutable was wrong in 10 of 150 reads during writes. The import refuses in WAL mode and after a crash of the client, and may run while Joplin runs.
 - 2026-12-24. Joplin's data API can answer before it commits. A check waits for a marker in the database before it reads or stops the server (`settle.py`).

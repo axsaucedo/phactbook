@@ -6,9 +6,9 @@ Can version 1 be built as the research page describes it, and is each outside re
 
 ## What exists already
 
-The page surveys the field and finds no tool that takes bases with different rules as they are. We take that as given. Its scripts (`joplin_reference.py`, `base_check.py`, `no-keychain.js`) are in the research wiki, read-only for us. The spikes start from copies of them.
+The page surveys the field and finds no tool that takes bases with different rules as they are. We take that as given. Its scripts (`joplin_reference.py`, `base_check.py`, `no-keychain.js`) are read-only for us. The spikes start from copies of them.
 
-Installed here: Rust 1.95, lychee 0.24.2, ripgrep 15.1, git, uv, Joplin's client. zk is not installed and stays so.
+The tools are Rust 1.95, lychee 0.24.2, ripgrep 15.1, git, uv and Joplin's client. zk itself is not used.
 
 ## Spikes
 
@@ -23,7 +23,7 @@ Each tests one thing with the smallest code that can. Each ends in `research/spi
 
 **03, the way back.** Find the smallest files that Joplin's import accepts from us and what it does with ids, times and notebooks. Import into an empty profile, then into the one the notes came from, and count duplicates and changed ids.
 
-**04, links and orphans.** Compare lychee, `base_check.py` and a Markdown parser on the research wiki, phactory's `kb/` and made-up pages with awkward links: spaces, percent signs, angle brackets, reference links, links in code, anchors, images, folders, front matter. Record the commit of each real base. Wikilinks and links without `.md` are tested only on bases we generate, and the result says so. Try proposing link style, index, log and grade words from what a folder holds, against rules written by hand beforehand. Write one exact rule for a claim without a grade and count what it reports. Fetch zk's recorded orphan test at a fixed commit into `./tmp`, see whether it fits as a check, and do not commit it: zk is GPL.
+**04, links and orphans.** Compare lychee, `base_check.py` and a Markdown parser on a wiki of Markdown pages, phactory's `kb/` and made-up pages with awkward links: spaces, percent signs, angle brackets, reference links, links in code, anchors, images, folders, front matter. Record the commit of each real base. Wikilinks and links without `.md` are tested only on bases we generate, and the result says so. Try proposing link style, index, log and grade words from what a folder holds, against rules written by hand beforehand. Write one exact rule for a claim without a grade and count what it reports. Fetch zk's recorded orphan test at a fixed commit into `./tmp`, see whether it fits as a check, and do not commit it: zk is GPL.
 
 **05, the log and search.** Find what `git log --numstat` misses for "the log only grows": renames, merges, uncommitted edits. Compare a plain search with ripgrep on case, Unicode, Windows line ends and files that are not UTF-8.
 

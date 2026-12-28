@@ -163,7 +163,7 @@ fn grade_words(pages: &[Page], index: &Page) -> Vec<String> {
     words
 }
 
-/// Rules read from what the base holds: spike 04. A person accepts them, since two real bases stand behind this.
+/// Rules read from what the base holds: spike 04. A person accepts them, since few real bases stand behind this.
 fn propose(base: &Base) -> Res<Rules> {
     let count = styles(base);
     let mut links = ("markdown", Links::Markdown);

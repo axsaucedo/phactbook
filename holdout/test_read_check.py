@@ -1,9 +1,9 @@
 """Features 4 to 7: broken links, pages nothing leads to, a rewritten log, and claims without a grade."""
-import collections, io, random, tarfile, subprocess
+import collections, random
 
 import pytest
 
-from refs import PHACTORY, WIKI, edit, lychee, only, places, put, git_pages
+from refs import REAL, edit, lychee, only, places, put
 
 SHARED = {"plain.md": "# Plain\n", "a b.md": "# Space\n", "größe.md": "# Accent\n", "paren(1).md": "# Paren\n", "v1.2.md": "# Dot\n",
           "sub/page.md": "# Page\n", "sub/README.md": "# Sub\n", "pic.png": "x", "Makefile": "x"}
@@ -34,15 +34,14 @@ def made_links(seed, targets):
 
 
 @pytest.mark.live
-@pytest.mark.parametrize("real", [WIKI, PHACTORY], ids=["wiki", "phactory"])
-def test_the_same_broken_links_as_lychee_on_a_real_base(box, real):
-    if not real.is_dir():
-        pytest.skip(f"not run: {real} is not here")
-    name = box.add(real, "--accept")
-    for _ in range(3):  # Others write into the wiki while this runs, so ask the reference before and after.
-        before = lychee(real)
+def test_the_same_broken_links_as_lychee_on_a_real_base(box):
+    if not REAL:
+        pytest.skip("not run: KB_REAL_BASE names no real base")
+    name = box.add(REAL, "--accept")
+    for _ in range(3):  # Others may write into the base while this runs, so ask the reference before and after.
+        before = lychee(REAL)
         got = places(box.check(name))
-        if before == lychee(real):
+        if before == lychee(REAL):
             break
     assert got == before
 
@@ -284,28 +283,3 @@ def test_findings_as_text_and_the_exit_code(box):
     edit(sea / "deep water.md", "gone.md", "deep%20water.md"), put(sea / "lost.md", "# Found\n")
     assert box.check("sea") == []
     assert len(box.kb("check", "sea").strip().splitlines()[-1]) > 20, "a clean base says it too"
-
-
-@pytest.mark.recorded
-def test_the_wiki_as_spike_04_counted_it(box):
-    """Counts taken on 2026-12-24 at one commit: broken links by lychee and two parsers, listed pages by the wiki's own base_check.py.
-
-    The spike has 37 pages without a grade. Four of them carry it in a heading, as in "## The machine (measured)", which counts by
-    ADR-001: concepts/contribution-volume, context/local-environment, entities/hyperloop and entities/an-operator. So 33.
-    """
-    commit, repo = "5e5c654456318b7b55e555f2f544ed557c086220", WIKI.parents[3]
-    r = subprocess.run(["git", "-C", repo, "archive", commit], capture_output=True, env=box.env)
-    if r.returncode:
-        pytest.skip("not run: the recorded commit is not here")
-    copy = box.root / "copy"
-    copy.mkdir()
-    tarfile.open(fileobj=io.BytesIO(r.stdout)).extractall(copy, filter="tar")
-    box.git(copy, "init", "-q"), box.git(copy, "add", "-A", "-f", "."), box.git(copy, "commit", "-qm", "x")
-    base = copy / WIKI.relative_to(repo)
-    assert len(git_pages(base)) == 169
-    counts = {}
-    for which in ("listed", "reached"):
-        put(base / "kb.toml", f'index = "README.md"\ncomplete = "{which}"\nlog = "log.md"\ngrades = ["measured", "read", "reported"]\n')
-        name = box.add(base)
-        counts |= collections.Counter(f["rule"] for f in box.check(name))
-    assert counts == {"broken-link": 100, "not-listed": 46, "not-reached": 11, "no-links-to": 10, "ungraded": 33}

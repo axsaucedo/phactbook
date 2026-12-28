@@ -131,7 +131,7 @@ def unharmed(before, profile):
 
 @pytest.mark.live
 def test_into_an_empty_profile_and_home_again(box, harbor, trip):
-    """All fields, times to the millisecond, notebooks and links. The first real use: he goes back to Joplin."""
+    """All fields, times to the millisecond, notebooks and links. The way back to Joplin."""
     p = Profile(box.root / "tmp/p")
     n = total(into(p, batch(trip.out, used=False)))
     assert n == trip.said["counts"]["notes"] == len(trip.pages) and trip.said["folder"] == str(trip.out)

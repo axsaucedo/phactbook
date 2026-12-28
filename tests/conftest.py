@@ -6,11 +6,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 KB = ROOT / "target/release/kb"
-# Two real bases, in checkouts of two other repositories. They are read and never written.
-# They are looked for beside this checkout, or in the folder that KB_REAL_BASES names. Without them their checks do not run.
-REAL = Path(os.environ.get("KB_REAL_BASES") or ROOT.parent)
-WIKI = REAL / "research-wiki/.github/adrs/001-research-wiki/research"
-PHACTORY = REAL / "agentic-multiplexer/kb"
+# A real base: the folder in git that KB_REAL_BASE names. It is read and never written. Without the variable its checks do not run.
+REAL = Path(os.environ["KB_REAL_BASE"]).resolve() if os.environ.get("KB_REAL_BASE") else None
 
 
 class Kb:

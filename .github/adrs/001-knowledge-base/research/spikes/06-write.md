@@ -4,7 +4,7 @@
 
 **Result.** It holds, with the method called `plumb` below. It passes all 51 cases, and 100 kills at random moments. Plain `git add` and `git commit` with paths does not hold. A careful version of it comes close, and refuses whenever the index or the log is dirty.
 
-Scripts: [write.py](06-write/write.py) is the writer, [check.py](06-write/check.py) the harness. git 2.54.0, Python 3.13.6, macOS, 24 December 2026. The machine was under heavy load (load average near 200).
+Scripts: [write.py](06-write/write.py) is the writer, [check.py](06-write/check.py) the harness. git 2.54.0, Python 3.13.6, macOS, 24 December 2026. The machine was under heavy load.
 
 ```sh
 cd 06-write

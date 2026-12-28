@@ -4,7 +4,7 @@ Read from each base's own index and folder listing. The generated bases are made
 
 | Base | Link style | Index | Log | Grade words |
 |---|---|---|---|---|
-| research wiki | markdown | README.md | log.md | measured, read, reported |
+| the wiki | markdown | README.md | log.md | measured, read, reported |
 | phactory's `kb/` | markdown | index.md | none | [src], [issue], [study], [run] |
 | gen-wiki | wikilink | index.md | log.md | verified, guess |
 | gen-noext | noext | README.md | none | none |

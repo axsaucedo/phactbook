@@ -2,7 +2,7 @@
 
 Scope: `src/main.rs`, `src/out.rs`, `src/browse.rs`, `src/render.rs`, `src/look.rs`, `src/skill.md`, `Cargo.toml`
 
-`kb` is one Rust program for two readers. A person uses the browser and reads coloured text. An agent uses the same commands with `--json` and reads exit codes. It starts fast and rests at nothing, since a person keeps it open all day and agents call it many times an hour.
+`kb` is one Rust program for two readers. A person uses the browser and reads coloured text. An agent uses the same commands with `--json` and reads exit codes. It starts fast and rests at nothing, since it may stay open for long and agents call it often.
 
 ## One program, and git does all git work
 

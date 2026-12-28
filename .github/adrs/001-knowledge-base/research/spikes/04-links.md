@@ -10,7 +10,7 @@ lychee 0.24.2, pulldown-cmark 0.13.6 (`mdlinks/`, a throwaway program), markdown
 
 | Base | Commit | State |
 |---|---|---|
-| research wiki, 169 pages | `5e5c654456318b7b55e555f2f544ed557c086220` | clean, copied once to `./tmp/sf/research` |
+| a wiki of Markdown pages | read as it stood | clean, copied once to `./tmp/wiki` |
 | phactory's `kb/`, 16 pages | `7f631bcf215b42798e859f74613633bfb52054ea` | clean, copied once to `./tmp/am/kb` |
 | zk's sample notebook | `6b290378f1fe95ca92f0cfaf4bf943778d60f809` | fetched to `./tmp/zk`, not committed, GPL |
 
@@ -20,22 +20,19 @@ Run from the worktree root, with `S` set to this folder's `04-links` and `M` to 
 CARGO_TARGET_DIR=$PWD/tmp/target cargo build --release -j2 --manifest-path $S/mdlinks/Cargo.toml
 python3 $S/cases.py tmp/made
 uv run --with markdown-it-py==4.0.0 python $S/compare.py made tmp/made $M
-uv run --with markdown-it-py==4.0.0 python $S/compare.py real tmp/sf/research $M
-python3 $S/convert.py tmp/sf/research tmp/conv
+uv run --with markdown-it-py==4.0.0 python $S/compare.py real tmp/wiki $M
+python3 $S/convert.py tmp/wiki tmp/conv
 python3 $S/propose_bases.py tmp/gen
-python3 $S/analyse.py $M propose tmp/sf/research tmp/am/kb tmp/gen/gen-wiki tmp/gen/gen-noext tmp/gen/gen-notes tmp/gen/gen-decoy
-python3 $S/analyse.py $M orphans tmp/sf/research markdown README.md
-python3 $S/analyse.py $M claims tmp/sf/research markdown measured,read,reported README.md,log.md
+python3 $S/analyse.py $M propose tmp/wiki tmp/am/kb tmp/gen/gen-wiki tmp/gen/gen-noext tmp/gen/gen-notes tmp/gen/gen-decoy
+python3 $S/analyse.py $M orphans tmp/wiki markdown README.md
+python3 $S/analyse.py $M claims tmp/wiki markdown measured,read,reported README.md,log.md
 ~~~
 
 ## Broken links on the real bases
 
-| Base | lychee | base_check | pulldown-cmark | markdown-it-py | The same set |
-|---|---|---|---|---|---|
-| wiki | 100 | 100 | 100 | 100 | yes, page and target |
-| `kb/`, read in place | 0 | 0 | 0 | not run in place | yes |
+On the wiki lychee, `base_check.py`, pulldown-cmark and markdown-it-py find the same set, page and target. In `kb/`, read in place, the first three find no broken link. markdown-it-py was not run in place.
 
-The research page says 97 for the wiki. The wiki has grown from 159 to 169 pages since, and all 100 are in `reports/`. A copy of `kb/` alone shows 28 broken links, all to files outside the folder, so **a base must be checked where it lies, or links that leave it must be told apart**.
+A copy of `kb/` alone shows 28 broken links, all to files outside the folder, so **a base must be checked where it lies, or links that leave it must be told apart**.
 
 lychee with `--include-fragments` finds no broken anchor in the wiki.
 
@@ -63,14 +60,14 @@ Options used: `--offline --no-ignore --hidden --root-dir BASE --format json -vv`
 
 - Without `--no-ignore` it leaves out what `.gitignore` names, and without `--hidden` it leaves out dot folders.
 - It never read `UP.MD` (capital extension) or a symbolic link to a page.
-- Its JSON lists the good links only when `-vv` is given. It counts bare web addresses as links, so totals differ (2,376 against 954). Compare broken sets, not totals.
+- Its JSON lists the good links only when `-vv` is given. It counts bare web addresses as links, so totals differ. Compare broken sets, not totals.
 - The same broken target twice on a page is two findings with two lines, as in our parser.
 
 **Links without `.md`** (`--fallback-extensions md`): right in 14 of 18. Wrong: `[x](v1.2)` for `v1.2.md` is called broken, `[x](plain/)` is called ok, an image that points at a page is called ok, and letter case as above.
 
 **Wikilinks** (`--include-wikilinks --base-url file://BASE/`): right in only 12 of 30, because it wants the `.md`. With `--fallback-extensions md` as well, 25 of 30. Wrong then: `[[nodir/page]]` is ok because it looks for the last part of the name anywhere; `[[sub]]` is ok for a folder; `[[v1.2]]` is broken; `[[#Here]]` is not seen; front matter is read.
 
-These two styles were tested **only on bases made here**. One of them is the wiki with its links rewritten by `convert.py`. There our parser finds the same 100 broken links in both styles. lychee finds 100 of 100 without `.md`, and **only 10 of 100 as wikilinks**, for the reason above.
+These two styles were tested **only on bases made here**. One of them is the wiki with its links rewritten by `convert.py`. There our parser finds the same broken links in both styles. lychee finds all of them without `.md`, and **only a few as wikilinks**, for the reason above.
 
 **For the checks:** use lychee as the live reference for Markdown and for links without `.md`, minus the cases named here. For wikilinks use it only where the name is given without a folder. The rest is our own rule.
 
@@ -100,34 +97,30 @@ Notes for the build:
 
 ## Pages nothing leads to
 
-| | wiki | `kb/` |
-|---|---|---|
-| Not reached from the index, through any number of links | 11 | 0 |
-| No page links to it | 10 | 0 |
-| Not named in the index itself (`base_check.py`) | 46 | 0 |
+Three things can be asked: is a page reached from the index through any number of links, does any page link to it, and is it named in the index itself. `kb/` has no page that fails one of them. The wiki has pages that fail each, and far more that are not named in the index than pages that are not reached.
 
-`base_check.py` says 12 for the first line. The difference is a scripts folder that is linked as a folder, and its `README.md` counts as reached here.
+For pages that are not reached, `base_check.py` counts one more than we do. The difference is a scripts folder that is linked as a folder, and its `README.md` counts as reached here.
 
-**Reached is not the same as listed.** Removing the index line of `projects/zellij.md` from a copy of `kb/` gives no finding, because the comparison page still leads there. A new page without any link is found. So the fault "remove an index line" from the research page only fires for a rule that says "every page is named in the index". The wiki's own words ("new pages are added to the index below") ask for that stricter rule, and 46 pages break it. The rules file needs the choice: `listed`, `reached` or none.
+**Reached is not the same as listed.** Removing the index line of `projects/zellij.md` from a copy of `kb/` gives no finding, because the comparison page still leads there. A new page without any link is found. So the fault "remove an index line" from the research page only fires for a rule that says "every page is named in the index". A base whose index says that new pages are added to it asks for that stricter rule. The rules file needs the choice: `listed`, `reached` or none.
 
 **zk's recorded orphans fit as a check.** For its sample notebook `tests/cmd-list-filter-orphan.tesh` lists 11 pages, and our reading in the style without `.md` gives the same 11, once hidden folders are left out. zk's text and notebook are GPL and are not in this repository. A check can fetch them at the commit above into `./tmp` and must say when it did not run.
 
 ## A claim without a grade
 
-The wiki says: "Every claim says how we know it: **measured**, **read**, or **reported**". The rule:
+A base can ask that every claim says how we know it, for example with **measured**, **read** or **reported**. The rule:
 
 > A **claim** is a paragraph, list item or table row that states a number. Code, web addresses, dates (`2026-12-24`, `2026-12`) and years do not count as numbers, and neither does a digit that follows a letter, digit, dot or hyphen. A **grade** is a grade word, in any letter case, that opens a bold text or a piece of code, or stands right before a colon, right after an opening bracket, or first in a table cell. **A page is reported when it has a claim and no grade.** The index and the log are left out.
 
-| | wiki | `kb/` |
-|---|---|---|
-| Claims, on pages | 3,245 on 164 | 180 on 15 |
-| **Pages reported** | **37** | **1** (`projects/comparison.md`) |
-| Claims with no grade in the same block or in the list item above it | 2,309 on 157 | 38 on 13 |
+| | `kb/` |
+|---|---|
+| Claims, on pages | 180 on 15 |
+| **Pages reported** | **1** (`projects/comparison.md`) |
+| Claims with no grade in the same block or in the list item above it | 38 on 13 |
 
-- **Report pages, not claims.** 2,309 findings would be ignored. The number can stand beside the page as information.
-- The place of the word matters. If the word may stand anywhere, only 11 pages are reported, because "nobody has measured it" and "read-only" count as grades. If only bold counts, 74 are, because many pages write "Read: https://...".
-- The 37 are mostly READMEs of script folders, comparison pages that say the grades are on another page, proposals and reports. Whether those need grades is the owner's call. The rules file may need a list of pages to leave out.
-- The rule sees numbers only. "Nobody keeps intent" is a claim and is not seen. One grade anywhere clears a page, and a line that only explains the grades would clear it too. No wiki page is cleared only by such a line.
+- **Report pages, not claims.** On the wiki too, findings per claim are many times those per page, and so many would be ignored. The number can stand beside the page as information.
+- The place of the word matters. If the word may stand anywhere, far fewer pages of the wiki are reported, because "nobody has measured it" and "read-only" count as grades. If only bold counts, more are, because some pages write "Read: https://...".
+- Among the pages reported are READMEs of script folders and comparison pages that say the grades are on another page. Whether those need grades is for the owner of the base to say. The rules file may need a list of pages to leave out.
+- The rule sees numbers only. "Nobody keeps intent" is a claim and is not seen. One grade anywhere clears a page, and a line that only explains the grades would clear it too.
 - It is our own rule. Taking all the tags out of `projects/tmux.md` in a copy makes that page appear, which shows that it fires and not that it is right.
 
 ## Proposing the rules
@@ -143,7 +136,7 @@ The wiki says: "Every claim says how we know it: **measured**, **read**, or **re
 - **Log:** a page at the top where at least two, and more than half, of the second-level headings begin with a date.
 - **Grade words:** the bold words or tags in the part of the index that speaks of grades, confidence or "how we know" or "how sure", if they stand on two other pages. Taking frequent bold words instead is worse: it finds nothing in `kb/`, proposes **note** and **warning** in the decoy, and takes page names in the wiki-style base for tags.
 
-This is weaker than 24 of 24 sounds. Only two bases are real, both come from one owner, and the pattern for grades was written with both open. A base that explains its grades in other words gets none. So **the proposal is printed for a person to accept, never applied by itself**, and it shows the counts behind it.
+This is weaker than 24 of 24 sounds. Only two bases are real, and the pattern for grades was written with both open. A base that explains its grades in other words gets none. So **the proposal is printed for a person to accept, never applied by itself**, and it shows the counts behind it.
 
 ## What it means for the design
 
