@@ -1,4 +1,4 @@
-"""Real bases first: the software-factories wiki and phactory's kb/. They are read where they lie, and registered in a throwaway config only."""
+"""Real bases first: the research wiki and phactory's kb/. They are read where they lie, and registered in a throwaway config only."""
 import subprocess
 from collections import Counter, defaultdict
 

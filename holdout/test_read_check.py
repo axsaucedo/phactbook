@@ -291,7 +291,7 @@ def test_the_wiki_as_spike_04_counted_it(box):
     """Counts taken on 2026-12-24 at one commit: broken links by lychee and two parsers, listed pages by the wiki's own base_check.py.
 
     The spike has 37 pages without a grade. Four of them carry it in a heading, as in "## The machine (measured)", which counts by
-    ADR-001: concepts/contribution-volume, context/local-environment, entities/hyperloop and entities/intent-operator. So 33.
+    ADR-001: concepts/contribution-volume, context/local-environment, entities/hyperloop and entities/an-operator. So 33.
     """
     commit, repo = "5e5c654456318b7b55e555f2f544ed557c086220", WIKI.parents[3]
     r = subprocess.run(["git", "-C", repo, "archive", commit], capture_output=True, env=box.env)

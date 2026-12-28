@@ -10,7 +10,7 @@ lychee 0.24.2, pulldown-cmark 0.13.6 (`mdlinks/`, a throwaway program), markdown
 
 | Base | Commit | State |
 |---|---|---|
-| software-factories wiki, 169 pages | `5e5c654456318b7b55e555f2f544ed557c086220` | clean, copied once to `./tmp/sf/research` |
+| research wiki, 169 pages | `5e5c654456318b7b55e555f2f544ed557c086220` | clean, copied once to `./tmp/sf/research` |
 | phactory's `kb/`, 16 pages | `7f631bcf215b42798e859f74613633bfb52054ea` | clean, copied once to `./tmp/am/kb` |
 | zk's sample notebook | `6b290378f1fe95ca92f0cfaf4bf943778d60f809` | fetched to `./tmp/zk`, not committed, GPL |
 

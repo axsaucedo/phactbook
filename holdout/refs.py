@@ -12,7 +12,7 @@ KB = Path(os.environ.get("KB_BIN") or REPO / "target/release/kb").resolve()
 SLOW = 120  # Seconds. The machine is shared, so this only ends a hang.
 # Two real bases, in checkouts of two other repositories, beside this one or in the folder that KB_REAL_BASES names.
 REAL = Path(os.environ.get("KB_REAL_BASES") or REPO.parent)
-WIKI = REAL / "software-factories/.github/adrs/001-software-factories/research"
+WIKI = REAL / "research-wiki/.github/adrs/001-research-wiki/research"
 PHACTORY = REAL / "agentic-multiplexer/kb"
 TOOLS = os.environ["PATH"]  # kb never gets this PATH, only the references do
 # Anything below a space but tab and line ends, DEL, and the second set of control codes.

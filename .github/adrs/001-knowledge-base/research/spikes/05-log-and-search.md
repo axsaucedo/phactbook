@@ -6,7 +6,7 @@
 
 ## What was run
 
-git 2.54.0 (Apple), ripgrep 15.1.0, Python 3.13, Rust 1.95 with `regex` 1.13.2. Scripts are in [05-log-and-search/](05-log-and-search/). The right answers are our own rule, written into the scripts beside each case. Two things changed after a first run. Our log rule first compared every old version with the file, which made a repair a finding, so it was rewritten and two cases about repairs were added. The ripgrep command first picked pages with `-t`, which brought a hidden page in. The real bases were only read: the software-factories wiki at `5e5c654` and phactory's `kb/` at `7f631bc`.
+git 2.54.0 (Apple), ripgrep 15.1.0, Python 3.13, Rust 1.95 with `regex` 1.13.2. Scripts are in [05-log-and-search/](05-log-and-search/). The right answers are our own rule, written into the scripts beside each case. Two things changed after a first run. Our log rule first compared every old version with the file, which made a repair a finding, so it was rewritten and two cases about repairs were added. The ripgrep command first picked pages with `-t`, which brought a hidden page in. The real bases were only read: the research wiki at `5e5c654` and phactory's `kb/` at `7f631bc`.
 
 From the worktree root, with `S` set to this folder's `05-log-and-search`, `WIKI` and `KB` to the two bases, and `F` to `tmp/target/release/find`:
 

@@ -9,7 +9,7 @@ KB = ROOT / "target/release/kb"
 # Two real bases, in checkouts of two other repositories. They are read and never written.
 # They are looked for beside this checkout, or in the folder that KB_REAL_BASES names. Without them their checks do not run.
 REAL = Path(os.environ.get("KB_REAL_BASES") or ROOT.parent)
-WIKI = REAL / "software-factories/.github/adrs/001-software-factories/research"
+WIKI = REAL / "research-wiki/.github/adrs/001-research-wiki/research"
 PHACTORY = REAL / "agentic-multiplexer/kb"
 
 
