@@ -91,6 +91,23 @@ def test_own_is_refused_where_it_cannot_commit(kb):
     kb("add", loose, "--own", code=2)
 
 
+def test_a_clone_starts_no_program(kb):
+    """A folder in a clone can look like a repository of its own, whose settings name a program for git to run."""
+    mark = kb.folder / "MARK"
+    root = kb.base("made", {"notes/a.md": "# A\n", "notes/HEAD": "ref: refs/heads/main\n", "notes/objects/.keep": "", "notes/refs/.keep": "",
+                            "notes/config": f'[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tworktree = .\n\tfsmonitor = "touch {mark}; false"\n'}, rules="")
+    clone = kb.folder / "clone"
+    kb.git(kb.folder, "clone", "-q", root, clone)
+    kb("add", clone / "notes", "--accept", code=None)
+    assert [p["path"] for p in kb.json("pages", "notes")] == ["a.md"] and not mark.exists()
+    # A real bare repository is a folder without git too, and a worktree of one is a checkout like any other.
+    kb.git(kb.folder, "clone", "-q", "--bare", root, kb.folder / "bare.git")
+    assert [b["name"] for b in kb.json("bases", at=kb.folder / "bare.git")] == ["notes"]
+    kb.git(kb.folder / "bare.git", "worktree", "add", "-q", kb.folder / "tree")
+    kb("add", kb.folder / "tree", "--accept")
+    assert "notes/a.md" in [p["path"] for p in kb.json("pages", "tree")]
+
+
 def test_a_name_that_is_taken_is_refused_before_anything_is_written(kb):
     kb("add", kb.base("one/w", {}, rules=""))
     other = kb.base("two/w", {"a.md": ""})

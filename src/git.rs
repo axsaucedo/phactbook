@@ -15,7 +15,8 @@ pub fn run(dir: &Path, args: &[&str], input: &[u8]) -> Res<Output> {
 pub fn start(dir: &Path, args: &[&str], input: Result<&[u8], &File>, index: Option<&Path>) -> Res<Output> {
     let failed = |e| wrong(format!("git does not start: {e}"));
     let mut git = Command::new("git");
-    git.arg("-C").arg(dir).args(args);
+    // A clone can hold a folder that git takes for a repository of its own, with settings that name programs to run.
+    git.args(["-c", "safe.bareRepository=explicit", "-C"]).arg(dir).args(args);
     // A git hook that calls kb passes these on, and they would lead to another repository than dir.
     for name in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_COMMON_DIR"] {
         git.env_remove(name);
@@ -116,7 +117,7 @@ pub fn repo(dir: &Path) -> Res<Option<Repo>> {
     let r = run(dir, &args, b"")?;
     if !r.status.success() {
         let why = String::from_utf8_lossy(&r.stderr);
-        if why.contains("not a git repository") || why.contains("must be run in a work tree") {
+        if ["not a git repository", "must be run in a work tree", "cannot use bare repository"].iter().any(|w| why.contains(w)) {
             return Ok(None);
         }
         return Err(wrong(format!("{}: {}", dir.display(), why.trim())));
