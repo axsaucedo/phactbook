@@ -1,5 +1,9 @@
 """The proposal of rules, and what --accept and --own do with it."""
+import resource
+import subprocess
+
 import pytest
+from conftest import KB
 
 pytestmark = pytest.mark.rule  # spike 04 and ADR-001
 
@@ -106,6 +110,18 @@ def test_a_clone_starts_no_program(kb):
     kb.git(kb.folder / "bare.git", "worktree", "add", "-q", kb.folder / "tree")
     kb("add", kb.folder / "tree", "--accept")
     assert "notes/a.md" in [p["path"] for p in kb.json("pages", "tree")]
+
+
+def test_rules_that_never_end_are_an_error(kb):
+    root = kb.base("w", {"a.md": ""})
+    (root / "kb.toml").symlink_to("/dev/zero")
+    second = lambda: resource.setrlimit(resource.RLIMIT_CPU, (1, 1))  # or a fault here would fill the memory
+    assert "kb.toml" in subprocess.run([KB, "add", root], env=kb.env, capture_output=True, text=True, timeout=30, preexec_fn=second).stderr
+
+
+def test_rules_longer_than_a_megabyte_are_an_error_and_not_cut(kb):
+    root = kb.base("w", {"a.md": ""}, rules="# " + "x" * (1 << 20))  # what is cut off can be a rule
+    assert "kb.toml: larger than one megabyte" in kb("add", root, code=2).err
 
 
 def test_a_name_that_is_taken_is_refused_before_anything_is_written(kb):

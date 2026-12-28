@@ -4,7 +4,8 @@ use serde::{Deserialize, Serialize};
 use std::{
     cell::{OnceCell, RefCell},
     collections::HashMap,
-    fs, io,
+    fs::{self, File},
+    io::{self, Read},
     path::{Component, Path, PathBuf},
     sync::Arc,
 };
@@ -73,7 +74,10 @@ pub struct Config {
 /// Reads TOML, or None when there is no such file. Every error names the file.
 fn read_toml<T: serde::de::DeserializeOwned>(path: &Path) -> Res<Option<T>> {
     let fail = |e: String| wrong(format!("{}: {}", path.display(), e.trim()));
-    match fs::read_to_string(path) {
+    const MOST: u64 = 1 << 20;
+    // With an end, since kb.toml comes with a clone and can be a link to a file that has none.
+    match File::open(path).and_then(|f| io::read_to_string(f.take(MOST + 1))) {
+        Ok(text) if text.len() as u64 > MOST => Err(fail("larger than one megabyte".into())),
         Ok(text) => match toml::from_str(&text) {
             Ok(value) => Ok(Some(value)),
             Err(e) => {
