@@ -720,6 +720,22 @@ def test_a_name_that_git_could_read_as_a_stage(w):
 
 
 @live
+def test_a_link_beside_a_page_is_not_followed(w):
+    """A clone can bring a link under the very name that a write uses for the half-written file."""
+    out = w.kb.folder / "outside.txt"
+    out.write_text("mine\n")
+    out.chmod(0o600)
+    for name in ("index.md", "a.md"):
+        (w.root / f".{name}.kb-tmp").symlink_to(out)
+    w.git("add", "-A")
+    w.git("commit", "-qm", "links")
+    w.run(*NEW)
+    w.run("write", "w/a.md", "--read", w.version("a.md"), "--log", "- a")
+    assert out.read_text() == "mine\n" and out.stat().st_mode & 0o777 == 0o600
+    assert not (w.root / "index.md").is_symlink() and LINE in (w.root / "index.md").read_text()
+
+
+@live
 def test_a_page_behind_a_linked_folder_is_no_page(kb):
     w = make(kb, files={**FILES, "d/p.md": "# In\n", "e/q.md": "# Inside\n", "f/q.md": "# Inside\n"})
     out = kb.folder / "out"

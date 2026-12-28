@@ -491,6 +491,7 @@ impl Store {
     fn replace(&self, path: &Path, was: &Option<Vec<u8>>, new: Option<&[u8]>, name: &str) -> Res<bool> {
         let beside = beside(path);
         if let Some(new) = new {
+            fs::remove_file(&beside).ok(); // it can be a link that came with a clone, and the text would go where it leads
             save(&beside, new)?;
             // A file that is not there gets the mode that git gave it beside its text.
             let out = self.kb.join("out").join(path.strip_prefix(&self.repo.top).unwrap_or(path));
