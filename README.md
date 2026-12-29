@@ -54,7 +54,7 @@ git init ~/thoughts && kb add ~/thoughts --accept --own --notes
 kb note a thought in one line    # one page, one commit
 ```
 
-The rules stand in `~/.config/kb/config.toml` after `--accept`, under `[base.rules]`, and in the folder's own `kb.toml` with `--own`. A rule that is left out is not checked. A proposal names only what the pages show clearly, so read it and add there what it missed:
+The rules stand in `~/.config/kb/config.toml` after `--accept`, under `[base.rules]`, and with `--own` in the folder's own `kb.toml`, there at the top and without that line. A rule that is left out is not checked. A proposal names only what the pages show clearly, so read it and add there what it missed:
 
 ```toml
 links = "markdown"           # or "no-extension", or "wiki"
