@@ -98,7 +98,7 @@ export KB_CONFIG=$PWD/tmp/demo/config.toml PATH=$PWD/target/release:$PATH; sh do
 kb
 ```
 
-Press `/` and type `low water`. `Tab` changes to all bases, `Enter` opens the page at its match, `Esc` goes back to where you were.
+Press `/` and type `low water`. `Tab` changes to all bases, `Enter` opens the page at its match. `Esc` in place of `Enter` goes back to where you were.
 
 ![Two pages hold both words, and the words are marked in the page on the right](docs/walkthrough/06-search.svg)
 
