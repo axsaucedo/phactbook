@@ -42,7 +42,7 @@ kb check harbour           # finds the four faults, and exits with 1
 kb add ~/notes             # shows the rules it proposes, and changes nothing
 kb add ~/notes --accept    # registers the folder, and leaves its files alone
 kb                         # the browser
-kb check notes             # what breaks its rules: broken links and orphans at first
+kb check notes             # what breaks the rules that kb add proposed
 ```
 
 `kb` commits only into a base that is in git and has its own `kb.toml`. `kb add PATH --accept --own` writes one and commits it. It never pushes.
@@ -68,7 +68,7 @@ grades = ["measured", "read", "reported"]
 
 ## For agents
 
-`kb skill` prints a skill file that tells an agent how to use it. The loop is read, write with the version, check. Here on the made-up harbour, in the shell with its settings:
+`kb skill` prints a skill file that tells an agent how to use it. The loop is read, write with the version, check. Here on the made-up harbour. In a new shell, first `export KB_CONFIG=$PWD/tmp/demo/config.toml` in the clone:
 
 ```sh
 kb show harbour/tides --json     # gives the text and its version
@@ -129,9 +129,7 @@ With `--notes`, `kb note` writes here from now on, and no longer into another ba
 
 The checks are Python tests that start the built `kb` from outside. Each one names where its expected answer comes from: a real program that runs beside it (lychee for broken links, ripgrep for search, git, Joplin's own client, Neovim), recorded data, a published text, or only our own rule. `holdout/` holds checks that were written apart from the code.
 
-On 27 December 2026, on macOS, `make test` ran 727 of its 739 checks and `make holdout` 224 of its 229, and all of them passed. The other 17 need two real bases from other repositories beside the clone, and say so. Of the 951 that ran, 470 compare with something that is not us: 395 with a real program run live, 2 with recorded data and 73 with a published text. The other 481 rest on our own rule.
-
-With the two real bases there, one check fails: the second case of `test_the_proposal_is_what_a_person_wrote` in `tests/test_real.py`. It compares the rules that `kb` proposes for a real base with rules written by hand, and that base has two more grade words today than on the day they were written. The check is left as it is.
+On 27 December 2026, on macOS, `make test` ran 727 of its 739 checks and `make holdout` 224 of its 229, and all of them passed. The other 17 need data that is not in this repository, and say so. With that data there one check fails, `test_the_proposal_is_what_a_person_wrote`, and is left as it is. Of the 951 that ran, 470 compare with something that is not us: 395 with a real program run live, 2 with recorded data and 73 with a published text. The other 481 rest on our own rule.
 
 ```sh
 make setup      # needs uv: fetches the crates and the Python packages of the checks
@@ -140,7 +138,7 @@ make test       # 21 minutes in that run, on a busy machine
 make holdout    # 10 minutes
 ```
 
-A check whose reference is not on your machine is reported as not run, with the reason, and never as passed. The references are `rg`, `lychee`, `nvim`, `node` with Joplin's terminal client in `~/.joplin-bin` or at `JOPLIN_CLIENT`, and two real bases from two other repositories, looked for beside the clone or under `KB_REAL_BASES`. The checks in `tests/test_real.py` and a few others need those two bases, which are not part of this repository, so without them they do not run. Two checks fetch the sample notebook of zk from GitHub.
+A check whose reference is not on your machine is reported as not run, with the reason, and never as passed. The references are `rg`, `lychee`, `nvim`, `node` with Joplin's terminal client in `~/.joplin-bin` or at `JOPLIN_CLIENT`, and for the checks in `tests/test_real.py` and a few others two bases under `KB_REAL_BASES`, which are not part of this repository. Two checks fetch the sample notebook of zk from GitHub.
 
 [adrs/](adrs/README.md) says how `kb` is built and why.
 
