@@ -60,7 +60,7 @@ The rules stand in `~/.config/kb/config.toml` after `--accept`, under `[base.rul
 links = "markdown"           # or "no-extension", or "wiki"
 index = "README.md"
 complete = "reached"         # or "listed": the index names every page
-log = "log.md"               # may only grow
+log = "log.md"               # must be there, and may only grow
 grades = ["measured", "read", "reported"]
 ```
 
@@ -68,11 +68,11 @@ grades = ["measured", "read", "reported"]
 
 ## For agents
 
-`kb skill` prints a skill file that tells an agent how to use it. The loop is read, write with the version, check:
+`kb skill` prints a skill file that tells an agent how to use it. The loop is read, write with the version, check. Here on the made-up harbour, in the shell with its settings:
 
 ```sh
 kb show harbour/tides --json     # gives the text and its version
-kb write harbour/tides --read VERSION --log '- Added the spring tides.' < new.md
+kb write harbour/tides --read VERSION --log '- Added the spring tides.' < new.md    # the whole page, not only the change
 kb history harbour/tides
 kb undo harbour/tides            # takes the last commit to this page back
 ```
