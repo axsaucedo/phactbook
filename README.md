@@ -42,7 +42,7 @@ kb check harbour           # finds the four faults, and exits with 1
 kb add ~/notes             # shows the rules it proposes, and changes nothing
 kb add ~/notes --accept    # registers the folder, and leaves its files alone
 kb                         # the browser
-kb check notes             # broken links, orphans, a rewritten log, missing grades
+kb check notes             # what breaks its rules: broken links and orphans at first
 ```
 
 `kb` commits only into a base that is in git and has its own `kb.toml`. `kb add PATH --accept --own` writes one and commits it. It never pushes.
@@ -54,7 +54,7 @@ git init ~/thoughts && kb add ~/thoughts --accept --own --notes
 kb note a thought in one line    # one page, one commit
 ```
 
-The rules stand in `kb.toml`, and a rule that is left out is not checked. A proposal names only what the pages show clearly, so read it and add what it missed:
+The rules stand in `~/.config/kb/config.toml` after `--accept`, under `[base.rules]`, and in the folder's own `kb.toml` with `--own`. A rule that is left out is not checked. A proposal names only what the pages show clearly, so read it and add there what it missed:
 
 ```toml
 links = "markdown"           # or "no-extension", or "wiki"
@@ -88,6 +88,8 @@ git init ~/joplin-notes && kb add ~/joplin-notes --accept --own --notes
 kb import PATH-OF-THE-PROFILE joplin-notes
 kb check joplin-notes
 ```
+
+With `--notes`, `kb note` writes here from now on, and no longer into another base.
 
 - The counts it prints add up to the number of notes in the profile. Compare that number with Joplin's own.
 - Attachments, tags and revisions stay in Joplin. Encrypted notes and notes in the trash or in conflict are left out and counted.
