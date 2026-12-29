@@ -47,7 +47,7 @@ kb check notes             # what breaks the rules that kb add proposed
 
 `kb` commits only into a base that is in git and has its own `kb.toml`. `kb add PATH --accept --own` writes one and commits it. It never pushes.
 
-Quick notes go into a base of their own, since `kb note` refuses one with an index or a log:
+Quick notes go into a base of their own, since `kb note` refuses one with a log or an index that names every page:
 
 ```sh
 git init ~/thoughts && kb add ~/thoughts --accept --own --notes
@@ -129,7 +129,7 @@ With `--notes`, `kb note` writes here from now on, and no longer into another ba
 
 The checks are Python tests that start the built `kb` from outside. Each one names where its expected answer comes from: a real program that runs beside it (lychee for broken links, ripgrep for search, git, Joplin's own client, Neovim), recorded data, a published text, or only our own rule. `holdout/` holds checks that were written apart from the code.
 
-On 27 December 2026, on macOS, `make test` ran 727 of its 739 checks and `make holdout` 224 of its 229, and all of them passed. The other 17 need data that is not in this repository, and say so. With that data there one check fails, `test_the_proposal_is_what_a_person_wrote`, and is left as it is. Of the 951 that ran, 470 compare with something that is not us: 395 with a real program run live, 2 with recorded data and 73 with a published text. The other 481 rest on our own rule.
+On 27 December 2026, on macOS, `make test` ran 727 of its 739 checks and `make holdout` 224 of its 229, and all of them passed. The other 17 need data that is not in this repository, and say so. With that data there one check fails, `test_the_proposal_is_what_a_person_wrote`, since that data has changed since the check was written. Of the 951 that ran, 470 compare with something that is not us: 395 with a real program run live, 2 with recorded data and 73 with a published text. The other 481 rest on our own rule.
 
 ```sh
 make setup      # needs uv: fetches the crates and the Python packages of the checks
