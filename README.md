@@ -45,7 +45,14 @@ kb                         # the browser
 kb check notes             # broken links, orphans, a rewritten log, missing grades
 ```
 
-`kb` commits only into a base that has its own `kb.toml`. `kb add PATH --accept --own` writes one and commits it, and `--notes` makes that base the place for `kb note a thought in one line`. It never pushes.
+`kb` commits only into a base that is in git and has its own `kb.toml`. `kb add PATH --accept --own` writes one and commits it. It never pushes.
+
+Quick notes go into a base of their own, since `kb note` refuses one with an index or a log:
+
+```sh
+git init ~/thoughts && kb add ~/thoughts --accept --own --notes
+kb note a thought in one line    # one page, one commit
+```
 
 The rules stand in `kb.toml`, and a rule that is left out is not checked. A proposal names only what the pages show clearly, so read it and add what it missed:
 
