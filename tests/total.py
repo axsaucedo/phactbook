@@ -25,11 +25,17 @@ def main(parts):
             worst = max(worst, ended or 1)
             bad.append(part)
             print(f"\n== {part}, exit code {ended}\n{log.read_text() if log.is_file() else 'it never began'}")
-    there = 0
+    there, held = 0, set()
     for folder in ("tests", "holdout"):
         listed = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-p", "no:cacheprovider", folder], capture_output=True, text=True)
-        there += sum("::" in line for line in listed.stdout.splitlines())
-        worst = max(worst, listed.returncode)
+        checks = [line for line in listed.stdout.splitlines() if "::" in line]
+        there += len(checks)
+        held |= {line.split("::")[0] for line in checks}
+        worst = max(worst, abs(listed.returncode))  # below 0 when a signal ended it
+    for part in parts:
+        if part != "timed" and part not in held:
+            worst = worst or 1
+            print(f"red: {part} holds no check")
     failed = ran["failures"] + ran["errors"]
     if ran["tests"] != there:
         worst = worst or 1
