@@ -7,6 +7,7 @@ import shutil
 import signal
 import sqlite3
 import subprocess
+import sys
 import threading
 import unicodedata
 from datetime import datetime, timedelta, timezone
@@ -551,7 +552,7 @@ def test_what_an_import_refuses(running, two, tmp_path):
     # A program that dies while it writes leaves a journal beside the database.
     crash = ("import os,sqlite3,sys\nc=sqlite3.connect(sys.argv[1],isolation_level=None)\nc.execute('pragma cache_size=5')\nc.execute('pragma cache_spill=5')\nc.execute('begin')\n"
              "c.execute(\"update notes set body=body||hex(zeroblob(200000))\")\nos._exit(0)")
-    subprocess.run(["python3", "-c", crash, db], check=True)
+    subprocess.run([sys.executable, "-c", crash, db], check=True)
     assert (p.data / "database.sqlite-journal").exists()
     refused(p.data, "notes", 3, "Start Joplin")
     con = sqlite3.connect(db)
