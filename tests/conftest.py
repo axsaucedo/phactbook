@@ -18,8 +18,9 @@ class Kb:
         self.config = folder / "config.toml"
         (folder / "home").mkdir(parents=True)
         # A named environment and never a copy of ours, so that nothing of the owner's is read or written.
+        # The parent too: git ignores a ceiling when it starts in that very folder, and would find this project around tmp/.
         self.env = {"PATH": os.environ["PATH"], "HOME": str(folder / "home"), "KB_CONFIG": str(self.config),
-                    "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CEILING_DIRECTORIES": str(folder)}
+                    "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CEILING_DIRECTORIES": f"{folder}:{folder.parent}"}
         for who in ("AUTHOR", "COMMITTER"):
             self.env[f"GIT_{who}_NAME"], self.env[f"GIT_{who}_EMAIL"] = "check", "check@example.invalid"
 
