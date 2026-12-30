@@ -627,6 +627,64 @@ def test_undo_after_later_writes(w):
 
 
 @live
+@pytest.mark.parametrize("flag", ["--assume-unchanged", "--skip-worktree"])
+def test_undo_keeps_words_that_git_was_told_to_look_away_from(w, flag):
+    w.run("write", "w/a.md", "--read", w.version("a.md"), "--log", SAID)
+    w.git("update-index", flag, "a.md")
+    put(w.root / "a.md", BODY + "not committed\n")
+    commits = w.commits()
+    assert "not committed" in w.run("undo", "w/a.md", code=3)
+    assert (w.root / "a.md").read_text() == BODY + "not committed\n" and w.commits() == commits
+
+
+@live
+@pytest.mark.parametrize("flag", ["--assume-unchanged", "--skip-worktree"])
+def test_a_write_keeps_words_that_git_was_told_to_look_away_from(w, flag):
+    w.git("update-index", flag, "a.md")
+    put(w.root / "a.md", FILES["a.md"] + "not committed\n")
+    commits = w.commits()
+    assert "not committed" in w.run("write", "w/a.md", "--read", w.version("a.md"), "--log", SAID, code=3)
+    assert (w.root / "a.md").read_text() == FILES["a.md"] + "not committed\n" and w.commits() == commits
+    w.sound()
+
+
+@live
+@pytest.mark.parametrize("flag", ["--assume-unchanged", "--skip-worktree"])
+def test_a_page_that_git_looks_away_from_can_be_written_when_it_has_no_changes(w, flag):
+    w.git("update-index", flag, "a.md")
+    w.run("write", "w/a.md", "--read", w.version("a.md"), "--log", SAID)
+    assert w.head("a.md") == BODY == (w.root / "a.md").read_text()
+    w.sound()
+
+
+@live
+@pytest.mark.parametrize("flag", ["--assume-unchanged", "--skip-worktree"])
+def test_a_page_that_git_looks_away_from_may_have_line_ends_of_windows(w, flag):
+    """Its bytes are not those that git holds, and still nobody has changed it."""
+    w.git("config", "core.autocrlf", "true")
+    (w.root / "a.md").unlink()
+    w.git("checkout", "--", "a.md")
+    assert b"\r\n" in (w.root / "a.md").read_bytes()
+    w.git("update-index", flag, "a.md")
+    w.run("write", "w/a.md", "--read", w.version("a.md"), "--log", SAID)
+    assert w.head("a.md") == BODY
+
+
+@live
+def test_a_clean_page_with_line_ends_of_windows_is_written_and_taken_back(w):
+    """git keeps them in a page that was committed with them, whatever core.autocrlf says, and git add of its text alone would not."""
+    for text in (b"x\r\n", b"x\r\ny\r\n"):
+        (w.root / "a.md").write_bytes(text)
+        w.git("commit", "-qam", "as Windows writes it")
+    w.git("config", "core.autocrlf", "true")
+    assert w.git("status", "--porcelain") == ""
+    w.run("undo", "w/a.md")
+    assert (w.root / "a.md").read_bytes() == b"x\r\n"
+    w.run("write", "w/a.md", "--read", w.version("a.md"), "--log", SAID)
+    assert w.head("a.md") == BODY
+
+
+@live
 def test_undo_of_an_addition_and_of_a_removal(w):
     first = w.run("write", "w/deep/new.md", "--new", "--index", "- [New](deep/new.md)", "--log", SAID)["commit"]
     w.run("undo", "w/deep/new.md")
