@@ -6,7 +6,7 @@ use crate::{
     git, out,
     pages::{slug, walk},
     refused,
-    write::{Change, PRIVATE, Plan, land},
+    write::{Change, PRIVATE, Plan, land, unmarked},
     wrong,
 };
 use rusqlite::{
@@ -464,7 +464,14 @@ fn compare(base: &Base, head: &str, p: &Profile, with_exported: bool) -> Res<Don
     let mut done = Done::default();
     let repo = ours(base)?;
     let (top, inside) = (&repo.top, if repo.prefix.is_empty() { "." } else { &repo.prefix });
-    let status = git::must(top, &["--literal-pathspecs", "status", "--porcelain", "-z", "-uall", "--no-renames", "--", inside])?;
+    // git status is silent about a page that git was told to look away from, which ls-files -v shows by a small letter or an S. One that is
+    // not on the disk, as in a sparse checkout, is not deleted, so it keeps its mark.
+    let tracked = git::must(top, &["--literal-pathspecs", "ls-files", "-v", "-z", "--", inside])?;
+    let marked = tracked.split('\0').filter(|r| r.starts_with(|c: char| c == 'S' || c.is_lowercase())).filter_map(|r| r.get(2..));
+    let marked: String = marked.filter(|p| top.join(p).exists()).map(|p| format!("{p}\0")).collect();
+    let look = if marked.is_empty() { None } else { Some(unmarked(&repo, &repo.dir.join("index"), &marked)?) };
+    let args = ["--literal-pathspecs", "status", "--porcelain", "-z", "-uall", "--no-renames", "--", inside];
+    let status = git::good(git::start(top, &args, Ok(b""), look.as_deref())?, &args)?;
     let dirty: HashSet<&str> = status.split('\0').filter_map(|r| r.get(3..)).collect();
     let mut blobs: Vec<String> = vec![];
     let mut taken: HashSet<String> = dirty.iter().map(|d| d.to_string()).collect();

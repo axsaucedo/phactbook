@@ -178,6 +178,20 @@ pub fn notice(repo: &Repo) {
     }
 }
 
+/// A copy of a staging area in which git was not told to look away from these pages. Each name ends with a zero byte. Call it under the lock.
+pub fn unmarked(repo: &Repo, index: &Path, names: &str) -> Res<PathBuf> {
+    let look = repo.dir.join("kb/look-index");
+    save(&look, &read(index)?.unwrap_or_default())?;
+    // It keeps the time, by which git knows what it must look at again.
+    let time = at(index, fs::metadata(index).and_then(|m| m.modified()))?;
+    at(&look, File::options().append(true).open(&look).and_then(|f| f.set_modified(time)))?;
+    for mark in ["--no-assume-unchanged", "--no-skip-worktree"] {
+        let args = ["update-index", mark, "-z", "--stdin"];
+        git::good(git::start(&repo.top, &args, Ok(names.as_bytes()), Some(&look))?, &args)?;
+    }
+    Ok(look)
+}
+
 /// Finishes or removes what a killed write left in the checkout that holds this folder, and gives the name of its page.
 pub fn repair(folder: &Path) -> Res<Option<String>> {
     let Some(repo) = git::repo(folder)? else { return Ok(None) };
@@ -431,15 +445,7 @@ impl Store {
         if names.is_empty() {
             return Ok(None);
         }
-        let (ours, look) = (self.kb.join("index"), self.kb.join("look-index"));
-        save(&look, &read(&ours)?.unwrap_or_default())?;
-        // It keeps the time, by which git knows what it must look at again.
-        let time = at(&ours, fs::metadata(&ours).and_then(|m| m.modified()))?;
-        at(&look, File::options().append(true).open(&look).and_then(|f| f.set_modified(time)))?;
-        for mark in ["--no-assume-unchanged", "--no-skip-worktree"] {
-            self.git(&["update-index", mark, "-z", "--stdin"], Some(names.as_bytes()), Some(&look))?;
-        }
-        Ok(Some(look))
+        unmarked(&self.repo, &self.kb.join("index"), &names).map(Some)
     }
 
     /// Makes our changes in a staging area, in ours before it is put in place or in the real one. What others have staged stays.
