@@ -660,7 +660,7 @@ def test_a_search_of_a_real_base_finds_what_ripgrep_finds(kb, open_):
         files = subprocess.run(["rg", "-liF", "--hidden", "--no-ignore", word, REAL], capture_output=True, text=True).stdout.split("\n")
         found = {os.path.relpath(f, REAL) for f in files if f} & pages
         named = {p for p in pages if word.lower() in os.path.basename(p).lower()}
-        t.press("/", f'"', *word, '"')
+        t.press("/", '"', *word, '"')
         assert int(t.title(1).split()[-1]) == len(found | named), word
         t.press("\x1b")
 

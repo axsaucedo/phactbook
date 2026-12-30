@@ -5,9 +5,11 @@ import re
 import subprocess
 
 import pytest
+import test_note_edit
 from conftest import KB, put
 from test_look import cells, screen
-from test_note_edit import w
+
+w = test_note_edit.w
 
 
 @pytest.mark.live  # git runs the command and says what it did
@@ -62,7 +64,7 @@ def run(kb, command, at=None, **env):
 
 @pytest.mark.live
 def test_undo_says_what_became_of_the_page_and_how_to_take_that_back(kb, w):
-    page, head = "b/Ana's page.md", lambda: kb.git(w, "log", "-1", "--format=%h", "--abbrev=12").strip()
+    page = "b/Ana's page.md"
     kb("add", root := kb.base("b", {"Ana's page.md": "one\n"}, rules=""))
     first = kb.git(root, "rev-parse", "HEAD")[:12]
     out = kb("undo", page).out
@@ -157,7 +159,7 @@ MARKS = [chr(n) for n in (*range(0x202A, 0x202F), *range(0x2066, 0x206A))]
 def test_marks_that_turn_the_writing_are_shown_as_their_code(kb):
     odd = "".join(f"{m}{n}" for n, m in enumerate(MARKS))
     shown = "".join(f"\\u{{{ord(m):x}}}{n}" for n, m in enumerate(MARKS))
-    kb("add", root := kb.base("b", {"a.md": f"# T{odd}\n\nmoon {odd}\n[x](gone{odd}.md)\n"}, rules=""))
+    kb("add", kb.base("b", {"a.md": f"# T{odd}\n\nmoon {odd}\n[x](gone{odd}.md)\n"}, rules=""))
     for call in (["pages"], ["find", "moon"], ["check"]):
         out = kb(*call, code=None).out
         assert shown in out and not set(MARKS) & set(out), call

@@ -1,7 +1,6 @@
 """kb note and kb edit, and what a write looks like on a terminal."""
 import json
 import re
-import subprocess
 
 import pytest
 from conftest import KB, put

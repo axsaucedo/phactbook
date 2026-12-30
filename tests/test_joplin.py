@@ -2,7 +2,6 @@
 and its import through a batch file says what an export of ours is worth. Spikes 01 to 03 say where the client itself is wrong."""
 import hashlib
 import json
-import os
 import re
 import shutil
 import signal
@@ -947,7 +946,7 @@ def test_an_import_says_what_stays_in_joplin(running, two, tmp_path):
 
 @rule
 def test_a_database_of_another_age_is_named_without_its_sql(running, tmp_path, kb):
-    root = notes(kb)
+    notes(kb)
     p = running.copy(tmp_path / "rest")
     sql(p, "alter table notes rename column altitude to height")  # SQL stands in for an old client, which is not here
     err = kb("import", p.data, "notes", code=2).err
@@ -977,7 +976,6 @@ def test_what_they_print(running, two, tmp_path):
     kb, root, work, home, n, add = two
     add("one", "two")
     p = running.copy(tmp_path / "rest")
-    trash = running.p
     text = kb("import", p.data, "notes").out
     assert "\x1b" not in text
     rows = [int(m) for m in re.findall(r"^ *(\d+)  ", text, re.M)]

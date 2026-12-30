@@ -3,9 +3,10 @@ import json
 import subprocess
 
 import pytest
+import test_browse
 from conftest import KB, put
-from test_browse import open_
 
+open_ = test_browse.open_
 pytestmark = pytest.mark.live  # git says on which branch a write landed
 
 
