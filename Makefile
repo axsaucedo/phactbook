@@ -39,7 +39,7 @@ holdout: build ## run the checks that the builder never sees
 # - make pictures: it draws, and has no expected answer. make setup and make clean: they fetch and delete
 # 3 checks of tests/test_links.py read zk's sample notebook. Without tmp/zk the first of them fetches it from GitHub.
 JOBS ?= 4
-CLOCK := $(shell grep -lE 'monotonic|perf_counter|time\.time|rusage' holdout/test_*.py 2>/dev/null)
+CLOCK := $(shell grep -lE 'monotonic|perf_counter|time\.time\b|rusage' holdout/test_*.py 2>/dev/null)
 TOGETHER := $(wildcard tests/test_*.py) $(filter-out $(CLOCK),$(wildcard holdout/test_*.py))
 
 test-all: build ## run every check there is, side by side, and the timed ones last
