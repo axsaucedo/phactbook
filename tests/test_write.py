@@ -293,6 +293,44 @@ def test_a_person_comes_between_a_kill_and_the_repair(w):
 
 
 @live
+def test_a_person_writes_the_page_between_a_kill_and_the_repair(w):
+    w.kill("write", "w/a.md", "--read", w.version("a.md"), "--log", "- a", body="landed\n", at="branch moved")
+    put(w.root / "a.md", "FOREIGN words\n")  # the write is in no file yet, so the page looked as it was
+    p = w.start("write", "w/b.md", "--read", w.version("b.md"), "--log", "- b", body="b2\n")
+    err = p.communicate(timeout=120)[1].decode()
+    assert p.returncode == 0 and "a.md on disk was changed by somebody else" in err, err
+    assert (w.root / "a.md").read_text() == "FOREIGN words\n" and w.head("a.md") == "landed\n" and w.head("b.md") == "b2\n"
+    assert w.git("status", "--porcelain") == " M a.md\n"
+
+
+@live
+def test_files_that_cannot_be_put_in_place_are_named_and_the_next_write_ends_it(w):
+    try:
+        code, err = while_held(w, "branch moved", lambda: w.root.chmod(0o555), *NEW)
+    finally:
+        w.root.chmod(0o755)
+    assert code == 2 and "not in place yet" in err and w.git("rev-parse", "HEAD").strip() in err, err
+    assert w.landed() == "all" and not (w.root / "new.md").exists()
+    assert w.run("write", "w/a.md", "--read", w.version("a"), "--log", "- a", body="a2\n")["repaired"] == "w/new.md"
+    assert (w.root / "new.md").read_text() == BODY and w.landed() == "all" and w.commits() == 3
+    w.sound()
+
+
+@live
+def test_a_full_disk_lands_nothing_and_the_same_write_works_later(w):
+    """No file may grow beyond a limit, which gives a write the same end as a full disk: a part of it, and then an error."""
+    foreign, body = foreigners(w), "".join(f"line {i}\n" for i in range(40_000))
+    full = ["sh", "-c", "trap '' XFSZ; ulimit -f 128; exec \"$@\"", "sh", KB]
+    r = subprocess.run([*full, *NEW], cwd=w.root, env=w.kb.env, input=body.encode(), capture_output=True, timeout=120)
+    assert r.returncode == 2 and r.stdout == b"" and "new.md" in r.stderr.decode(), r
+    assert w.landed(body=body) == "none" and w.commits() == 1 and not (w.root / "new.md").exists()
+    w.sound(foreign)
+    w.run(*NEW, body=body)
+    assert w.landed(body=body) == "all" and (w.root / "new.md").read_text() == body
+    w.sound(foreign)
+
+
+@live
 def test_a_person_takes_a_killed_write_out_again(w):
     put(w.root / "other.md", "a person's line\n")
     w.git("add", "other.md")
@@ -452,6 +490,16 @@ def test_somebody_edits_the_index_and_the_log_meanwhile(w, at):
 def test_somebody_makes_the_same_page_meanwhile(w):
     code, err = while_held(w, "page half written", lambda: put(w.root / "new.md", "FOREIGN page\n"))
     assert code == 0 and "new.md" in err and (w.root / "new.md").read_text() == "FOREIGN page\n" and w.landed() == "all"
+
+
+@live
+def test_somebody_saves_the_page_between_the_editor_and_the_commit(w):
+    """The browser asks for a line for the log in between, and that question can stand for hours."""
+    w.kb.env["VISUAL"] = "sh -c 'echo mine >> \"$1\"' x"
+    code, err = while_held(w, "lock taken", lambda: put(w.root / "a.md", "FOREIGN page\n"), "edit", "w/a.md", "--log", SAID)
+    assert code == 0, err
+    assert w.head("a.md") == FILES["a.md"] + "mine\n" and SAID in w.head("log.md")
+    assert (w.root / "a.md").read_text() == "FOREIGN page\n" and w.git("status", "--porcelain") == " M a.md\n"
 
 
 @live
