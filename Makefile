@@ -37,7 +37,7 @@ holdout: build ## run the checks that the builder never sees
 # - the checks that need KB_REAL_BASE, when it names no real base: there is no default. The last line counts them as not run
 # - .github/adrs/001-knowledge-base/research: trials of prototypes from before kb, which don't start kb
 # - make pictures: it draws, and has no expected answer. make setup and make clean: they fetch and delete
-# Without tmp/zk, 2 checks of tests/test_links.py fetch zk's sample notebook from GitHub.
+# 3 checks of tests/test_links.py read zk's sample notebook. Without tmp/zk the first of them fetches it from GitHub.
 JOBS ?= 4
 CLOCK := $(shell grep -lE 'monotonic|perf_counter|time\.time|rusage' holdout/test_*.py 2>/dev/null)
 TOGETHER := $(wildcard tests/test_*.py) $(filter-out $(CLOCK),$(wildcard holdout/test_*.py))
@@ -62,6 +62,7 @@ part-timed:
 # holdout/ is only compiled, since whoever builds does not edit it. ruff looks for mistakes (F and B), not for style, and leaves out:
 # - B023, a function that uses the variable of a loop: all 15 here are called in the same turn of the loop
 # - PLW1510, a program that is started without check: each of the 16 checks looks at the exit code or at what was printed
+# The trials in .github/adrs/001-knowledge-base/research are a record of their time, so nothing here reads them.
 lint: forbidden ## formatting, compiler warnings, mistakes in Python and shell, and the forbidden list
 	cargo fmt --check
 	cargo clippy --release --locked --all-targets -j 2 -- -D warnings

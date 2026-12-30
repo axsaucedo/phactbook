@@ -32,7 +32,7 @@ Letter case of links, raw HTML, grades, the log and everything the browser draws
 
 ## A reference that is absent is never a pass
 
-A check whose reference is not there is counted as not run, with the reason, and never as passed. Joplin's client is looked for in `~/.joplin-bin/bin/joplin` or where `JOPLIN_CLIENT` says. Some checks read a real base, the folder in git that `KB_REAL_BASE` names, and there is no default. Two checks fetch zk's sample notebook into `./tmp`, since it is GPL and is not kept here.
+A check whose reference is not there is counted as not run, with the reason, and never as passed. Joplin's client is looked for in `~/.joplin-bin/bin/joplin` or where `JOPLIN_CLIENT` says. Some checks read a real base, the folder in git that `KB_REAL_BASE` names, and there is no default. Three checks read zk's sample notebook, which the first run fetches into `./tmp`, since it is GPL and is not kept here.
 
 Why: a green run on a machine without the references would otherwise claim what it did not check.
 
@@ -47,6 +47,12 @@ Why: the client by its bare name would open the real profile of whoever runs the
 `holdout/` has the same form and its own `make holdout`. Its checks are written from the intents and the design, by somebody who does not build the feature, before it is built. Whoever builds a feature does not read or edit that folder.
 
 Why: the builder's own checks share the builder's blind spots.
+
+## One command runs them all
+
+`make test-all` runs each file of `tests/` and `holdout/` as a part, `JOBS` of them side by side, and those that measure seconds last and alone. With it a missing reference is red, except for a real base. `tests/total.py` adds up the parts, counts the checks again by itself, and ends red if a part failed, never ended or holds no check, or if the two counts differ. What is not in it stands with its reason in the `Makefile`.
+
+Why: a run in parts could lose one of them and still look green.
 
 ## No check is weakened to pass
 
