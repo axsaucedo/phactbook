@@ -2,6 +2,7 @@
 import json
 import os
 import random
+import shutil
 import signal
 import subprocess
 import time
@@ -99,9 +100,18 @@ def make(kb, files=FILES, rules=RULES, sub=""):
     return Base(kb, root, top)
 
 
+@pytest.fixture(scope="module")
+def finished(shared_kb):
+    """The repository that most checks begin with. It is made once, and each check gets a copy of its own."""
+    return make(shared_kb).root
+
+
 @pytest.fixture
-def w(kb):
-    return make(kb)
+def w(kb, finished):
+    root = shutil.copytree(finished, kb.folder / "w", symlinks=True)
+    kb.git(root, "update-index", "--refresh")  # the staging area knows files by more than their time, and a copy has new ones
+    kb("add", root, "--name", "w")
+    return Base(kb, root)
 
 
 def foreigners(w):
