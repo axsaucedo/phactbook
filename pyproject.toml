@@ -17,6 +17,7 @@ markers = [
   "recorded: the expected answer is recorded real data",
   "spec: the expected answer comes from a published text",
   "rule: the expected answer is only our own rule",
+  "timed: it measures seconds or how busy kb is, so make test-all runs it last and alone",
 ]
 
 [dependency-groups]

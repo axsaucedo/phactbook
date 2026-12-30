@@ -1,4 +1,5 @@
 """Counts the checks by where their expected answer comes from, as the last line of a run. A pytest plugin, so tests/ and holdout/ share it."""
+import os
 from collections import Counter
 
 SOURCES = ("live", "recorded", "spec", "rule")
@@ -21,6 +22,9 @@ def pytest_runtest_logreport(report):
 
 def pytest_sessionfinish(session):
     if "without one source" in source.values() and session.exitstatus == 0:
+        session.exitstatus = 1
+    # make test-all wants every reference. Only a real base has no default.
+    if os.environ.get("KB_ALL") and session.exitstatus == 0 and any("KB_REAL_BASE" not in why for why in absent):
         session.exitstatus = 1
 
 

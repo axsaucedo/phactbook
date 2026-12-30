@@ -820,6 +820,7 @@ def grounds(t, n):
 
 
 @pytest.mark.rule
+@pytest.mark.timed
 def test_the_chosen_row_glides_and_no_key_waits(kb, open_):
     kb("add", kb.base("a", {f"{n:02}.md": f"# Page {n}\n\nx\n" for n in range(20)}, rules=""))
     t = open_(kb, KB_MOTION="on")
@@ -844,6 +845,7 @@ class Usage(ctypes.Structure):
 
 
 @pytest.mark.live
+@pytest.mark.timed
 def test_at_rest_nothing_wakes_it(sea, open_):
     """The kernel counts the wake-ups."""
     need(sys.platform == "darwin", "proc_pid_rusage")

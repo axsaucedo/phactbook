@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup build run test holdout lint forbidden count pictures clean install start serve tests
+.PHONY: help setup build run test test-all part-timed holdout lint forbidden count pictures clean install start serve tests
 
 install: setup
 start serve: run
@@ -31,6 +31,34 @@ test: build ## run the checks against the built program
 holdout: build ## run the checks that the builder never sees
 	@if [ -d holdout ]; then $(PYTEST) --basetemp=tmp/pytest-holdout holdout; else echo "holdout/ is not here, so no holdout check ran"; fi
 
+# Every check of tests/ and holdout/: each file is a part, JOBS of them side by side. Those that measure seconds come last and alone: in
+# tests/ the ones marked timed, in holdout/ each file that reads a clock. tests/total.py counts all checks again, so none can be left out.
+# A missing program makes it red. Not in it:
+# - the checks that need KB_REAL_BASE, when it names no real base: there is no default. The last line counts them as not run
+# - .github/adrs/001-knowledge-base/research: trials of prototypes from before kb, which don't start kb
+# - make pictures: it draws, and has no expected answer. make setup and make clean: they fetch and delete
+# Without tmp/zk, 2 checks of tests/test_links.py fetch zk's sample notebook from GitHub.
+JOBS ?= 4
+CLOCK := $(shell grep -lE 'monotonic|perf_counter|time\.time|rusage' holdout/test_*.py 2>/dev/null)
+TOGETHER := $(wildcard tests/test_*.py) $(filter-out $(CLOCK),$(wildcard holdout/test_*.py))
+
+test-all: build ## run every check there is, side by side, and the timed ones last
+	@ls holdout/test_*.py >/dev/null || { echo "holdout/ is not here, so not every check can run"; exit 1; }
+	@rm -rf tmp/all; mkdir -p tmp/all
+	@$(MAKE) -k --no-print-directory -j $(JOBS) $(TOGETHER:%=part/%) || true
+	@$(MAKE) -k --no-print-directory -j 1 part-timed $(CLOCK:%=part/%) || true
+	@uv run --locked python tests/total.py $(TOGETHER) timed $(CLOCK)
+
+# Exit code 5 says that a file has no check but timed ones.
+PART = KB_ALL=1 uv run --locked python -m pytest -o cache_dir=tmp/all/$(1)-cache --basetemp=tmp/all/$(1) --junitxml=tmp/all/$(1).xml -m "$(2)" $(3) \
+	>tmp/all/$(1).log 2>&1; c=$$?; [ $$c != 5 ] || c=0; echo $$c >tmp/all/$(1).code; echo "$(1): exit code $$c, $$(tail -1 tmp/all/$(1).log)"; exit $$c
+
+part/%:
+	@$(call PART,$(subst /,-,$*),not timed,$*)
+
+part-timed:
+	@$(call PART,timed,timed,tests)
+
 # holdout/ is only compiled, since whoever builds does not edit it. FORBIDDEN.md is checked first.
 lint: forbidden ## formatting, compiler warnings, mistakes in Python and shell, and the forbidden list
 	cargo fmt --check
@@ -52,7 +80,7 @@ pictures: build ## draw the pictures of WALKTHROUGH.md and the films of the READ
 
 clean: ## remove what was built and what the checks left in ./tmp, but not the settings of make run
 	cargo clean
-	rm -rf tmp/pytest-test tmp/pytest-holdout tmp/pytest-cache tmp/demo
+	rm -rf tmp/pytest-test tmp/pytest-holdout tmp/pytest-cache tmp/all tmp/demo
 
 # A commit that touches two kinds counts in both. Lock files count as commits but not as lines, since nobody writes them.
 count: ## commits and changed lines, as product, checks and records
