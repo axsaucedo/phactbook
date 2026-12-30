@@ -38,9 +38,12 @@ holdout: build ## run the checks that the builder never sees
 # - .github/adrs/001-knowledge-base/research: trials of prototypes from before kb, which don't start kb
 # - make pictures: it draws, and has no expected answer. make setup and make clean: they fetch and delete
 # 3 checks of tests/test_links.py read zk's sample notebook. Without tmp/zk the first of them fetches it from GitHub.
-JOBS ?= 4
+# The longest files begin first, or the last of them would run on when all others are done. A file that is not named in LONG still runs.
+JOBS ?= 6
 CLOCK := $(shell grep -lE 'monotonic|perf_counter|time\.time\b|rusage' holdout/test_*.py 2>/dev/null)
-TOGETHER := $(wildcard tests/test_*.py) $(filter-out $(CLOCK),$(wildcard holdout/test_*.py))
+LONG := tests/test_write.py tests/test_joplin.py tests/test_browse.py holdout/test_review.py holdout/test_write_lands.py holdout/test_joplin_import.py
+FILES := $(wildcard tests/test_*.py) $(filter-out $(CLOCK),$(wildcard holdout/test_*.py))
+TOGETHER := $(filter $(FILES),$(LONG)) $(filter-out $(LONG),$(FILES))
 
 test-all: build ## run every check there is, side by side, and the timed ones last
 	@ls holdout/test_*.py >/dev/null || { echo "holdout/ is not here, so not every check can run"; exit 1; }
