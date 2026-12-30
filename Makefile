@@ -19,6 +19,7 @@ setup: ## fetch the crates and the Python packages of the checks
 
 build: ## build the release program, target/release/kb
 	cargo build --release --locked -j 2
+	@[ -z "$(CARGO_TARGET_DIR)" ] || { mkdir -p target/release && cp "$(CARGO_TARGET_DIR)/release/kb" target/release/kb; } # where the checks look for it
 
 run: build ## run kb on throwaway settings in ./tmp, as make run ARGS="bases"
 	@mkdir -p tmp/home; [ -f tmp/home/.gitconfig ] || printf '[user]\n\tname = kb trial\n\temail = trial@example.invalid\n' > tmp/home/.gitconfig # HOME moves, so git would not know who commits
@@ -30,9 +31,14 @@ test: build ## run the checks against the built program
 holdout: build ## run the checks that the builder never sees
 	@if [ -d holdout ]; then $(PYTEST) --basetemp=tmp/pytest-holdout holdout; else echo "holdout/ is not here, so no holdout check ran"; fi
 
-lint: forbidden ## formatting, compiler warnings and the forbidden list
+# holdout/ is only compiled, since whoever builds does not edit it. FORBIDDEN.md is checked first.
+lint: forbidden ## formatting, compiler warnings, mistakes in Python and shell, and the forbidden list
 	cargo fmt --check
 	cargo clippy --release --locked --all-targets -j 2 -- -D warnings
+	uv run --locked python -m compileall -q tests holdout docs
+	@if command -v ruff >/dev/null; then ruff check --isolated --no-cache --select F tests docs; else echo "ruff is not here, so Python is only compiled"; fi
+	sh -n docs/walkthrough/demo.sh
+	@if command -v shellcheck >/dev/null; then shellcheck docs/walkthrough/demo.sh; else echo "shellcheck is not here, so shell is only read by sh -n"; fi
 
 forbidden: # a name of FORBIDDEN.md may not be a crate, nor a program that the source names
 	@names=$$(sed -n 's/^| `\([^`]*\)`.*/\1/p' FORBIDDEN.md); \
