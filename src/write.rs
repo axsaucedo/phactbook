@@ -400,7 +400,8 @@ impl Store {
         let mut args = vec!["--literal-pathspecs", "diff", "--name-only", "-z", "--no-ext-diff", "--"];
         // A command line has room for so many names only, and without any git looks at all files.
         args.extend(there.iter().map(|c| &c.path[..]).filter(|_| there.len() <= 100));
-        let dirty = if there.is_empty() { String::new() } else { self.git(&args, None, None)? };
+        let look = self.looks_at_all(changes, stored, &versions)?;
+        let dirty = if there.is_empty() { String::new() } else { self.git(&args, None, look.as_deref())? };
         let dirty: HashSet<&str> = dirty.split('\0').collect();
         for ((c, d), both) in changes.iter().zip(disk).zip(stored.chunks_exact(2)) {
             let (head, staged) = (both[0].as_ref().map(|b| &b.0), both[1].as_ref().map(|b| &b.0));
@@ -418,6 +419,27 @@ impl Store {
             return Err(refused(format!("{} {why}", c.path)));
         }
         Ok(())
+    }
+
+    /// git diff is silent about a page that git was told to look away from. So when the bytes of a page are not the staged ones, it is
+    /// asked with a copy of the staging area that has no such marks. An id alone cannot tell, since line ends may differ in a clean page.
+    fn looks_at_all(&self, changes: &[Change], stored: &[Option<git::Blob>], versions: &HashMap<&str, &str>) -> Res<Option<PathBuf>> {
+        let differs = |(c, both): &(&Change, &[Option<git::Blob>])| {
+            both[1].as_ref().zip(versions.get(&c.path[..])).is_some_and(|(staged, version)| staged.0 != *version)
+        };
+        let names: String = changes.iter().zip(stored.chunks_exact(2)).filter(differs).map(|(c, _)| format!("{}\0", c.path)).collect();
+        if names.is_empty() {
+            return Ok(None);
+        }
+        let (ours, look) = (self.kb.join("index"), self.kb.join("look-index"));
+        save(&look, &read(&ours)?.unwrap_or_default())?;
+        // It keeps the time, by which git knows what it must look at again.
+        let time = at(&ours, fs::metadata(&ours).and_then(|m| m.modified()))?;
+        at(&look, File::options().append(true).open(&look).and_then(|f| f.set_modified(time)))?;
+        for mark in ["--no-assume-unchanged", "--no-skip-worktree"] {
+            self.git(&["update-index", mark, "-z", "--stdin"], Some(names.as_bytes()), Some(&look))?;
+        }
+        Ok(Some(look))
     }
 
     /// Makes our changes in a staging area, in ours before it is put in place or in the real one. What others have staged stays.

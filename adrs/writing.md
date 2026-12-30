@@ -18,7 +18,7 @@ Why: an agent can be killed at any call, and the base must not stay half written
 
 ## A write names the version it read
 
-`kb show PAGE --json` gives a `version`, the git blob id of the bytes on disk. `kb write PAGE --read VERSION` is refused with exit code 3 if the page is no longer that. A new page takes `--new`. The text comes from standard input. A version read from uncommitted text is refused.
+`kb show PAGE --json` gives a `version`, the git blob id of the bytes on disk. `kb write PAGE --read VERSION` is refused with exit code 3 if the page is no longer that. A new page takes `--new`. The text comes from standard input. A version read from uncommitted text is refused, also when git was told to look away from the page.
 
 Why: two agents that write the same page must not overwrite each other without knowing.
 
