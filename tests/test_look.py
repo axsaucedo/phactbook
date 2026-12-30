@@ -67,7 +67,7 @@ def cells(line):
 def turned(x, y):
     at = (x + y) % 56 / 56 * 3
     a, b = TURN[int(at)], TURN[(int(at) + 1) % 3]
-    return tuple(p + (q - p) * (at % 1) for p, q in zip(a, b))
+    return tuple(p + (q - p) * (at % 1) for p, q in zip(a, b, strict=True))
 
 
 @pytest.fixture
@@ -112,10 +112,10 @@ def test_elsewhere_what_glows_turns_by_its_place(sea, call, env):
     colours = {c[2] for _, line in lines for c in line} | {c[3] for _, line in lines for c in line}
     assert not colours & {NEON, DEEP}
     glows = [(x, y, fg) for y, line in lines for char, x, fg, _ in line
-             if fg and char != " " and all(abs(a - b) <= 1 for a, b in zip(fg, turned(x, y)))]
+             if fg and char != " " and all(abs(a - b) <= 1 for a, b in zip(fg, turned(x, y), strict=True))]
     assert len(glows) > 5
     others = {fg for y, line in lines for char, x, fg, _ in line
-              if fg and char != " " and not all(abs(a - b) <= 1 for a, b in zip(fg, turned(x, y)))}
+              if fg and char != " " and not all(abs(a - b) <= 1 for a, b in zip(fg, turned(x, y), strict=True))}
     assert len(others - {AMBER, GREEN, RED}) <= 2, others  # the text on the title line and the secondary text
 
 

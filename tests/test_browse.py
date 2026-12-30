@@ -38,7 +38,7 @@ class Browser(Term):
     def columns(self):
         """Where each box begins and ends."""
         row = [self.screen.buffer[0][x].data for x in range(self.screen.columns)]
-        return list(zip([x for x, c in enumerate(row) if c == "╭"], [x for x, c in enumerate(row) if c == "╮"]))
+        return list(zip([x for x, c in enumerate(row) if c == "╭"], [x for x, c in enumerate(row) if c == "╮"], strict=False))  # a narrow window can cut a box
 
     def rows(self, n):
         """The texts in a column, which -1 counts from the right."""
@@ -771,9 +771,9 @@ def test_the_exact_colours(sea, open_):
     t = open_(sea)
     (a, _), *_ = t.columns()
     ph = open_(sea, PH_PANE="")  # set but empty is not set
-    for t in (t, ph):
-        assert t.screen.buffer[20][2].bg == "10081c" and not re.search(rb"184;44;255|55;13;77", t.raw)
-        assert t.screen.buffer[0][0].fg == "a870ff" and t.screen.buffer[0][1].fg == "9f73ff"  # one turn in 56 cells
+    for one in (t, ph):
+        assert one.screen.buffer[20][2].bg == "10081c" and not re.search(rb"184;44;255|55;13;77", one.raw)
+        assert one.screen.buffer[0][0].fg == "a870ff" and one.screen.buffer[0][1].fg == "9f73ff"  # one turn in 56 cells
     t = open_(sea, "open", "sea/index", NO_COLOR="1")
     t.press("n")
     assert not re.search(rb"\x1b\[[0-9;]*[34]8[;:]", t.raw)

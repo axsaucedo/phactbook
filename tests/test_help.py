@@ -26,7 +26,7 @@ def test_help_and_skill_name_only_what_exists(kb, commands):
     texts = [kb("skill").out, kb("help").out] + [kb(c, "--help").out for c in commands]
     calls = re.findall(r"(?:^ *|^### |[`'])kb ([a-z]+)\b", "\n".join(texts), re.M)  # a call, and not a sentence about kb
     assert len(calls) > 3 * len(commands) and set(calls) == set(commands)
-    for name, text in zip(commands, texts[2:]):
+    for name, text in zip(commands, texts[2:], strict=True):
         part = re.search(rf"^### kb {name}\b.*?(?=^#|\Z)", texts[0], re.M | re.S)[0]
         options = set(re.findall(r"--[a-z-]+", text)) - {"--json", "--help"}
         assert all(o in part for o in options), name

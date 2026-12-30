@@ -212,6 +212,7 @@ def test_killed_at(w, at):
 
 
 @live
+@pytest.mark.timed  # it kills by the time that one write took
 def test_killed_at_any_moment_with_its_git(w):
     dice, seen = random.Random(6), set()
     t = time.time()

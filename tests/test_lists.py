@@ -232,7 +232,7 @@ def test_a_reader_that_stops_early_is_no_error(kb):
 
 def test_two_who_register_at_once_both_succeed(kb):
     roots = [kb.base(f"b{i}", {}, rules="") for i in range(6)]
-    for pair in zip(roots[::2], roots[1::2]):
+    for pair in zip(roots[::2], roots[1::2], strict=True):
         running = [subprocess.Popen([KB, "add", r], env=kb.env, stdout=subprocess.DEVNULL) for r in pair]
         assert [p.wait(60) for p in running] == [0, 0]
     assert len(kb.json("bases")) == 6
