@@ -49,6 +49,8 @@ Why: real bases link in three ways and keep different things, so one fixed rule 
 
 All other bases are read and checked. `kb add PATH` registers a folder that has a `kb.toml`. For any other folder it prints a proposal with the counts behind it and changes nothing. `--accept` stores the proposal in the config, and `--accept --own` writes it into the folder and commits it. `--notes` makes the base the one that `kb note` writes to.
 
+`kb` changes only the lines in the config that have to change, with `toml_edit`. With a base that is removed go the lines and comments inside it and the comment right above it, and with rules that move into the folder those above them. All other comments stay, and so do the order, the blank lines and the line ends. Where that can't be done, as with a base in `base = [{ ... }]`, `kb` says so and changes nothing.
+
 Why: a `kb.toml` in the folder is the owner's word that `kb` may commit there.
 
 ## Findings

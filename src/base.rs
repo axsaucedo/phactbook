@@ -9,6 +9,7 @@ use std::{
     path::{Component, Path, PathBuf},
     sync::Arc,
 };
+use toml_edit::{Decor, DocumentMut};
 
 #[derive(Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 pub enum Links {
@@ -109,8 +110,9 @@ impl Config {
         Ok(config)
     }
 
-    /// Reads the config again under a lock, so that two agents who register at once both succeed.
-    pub fn change(edit: impl FnOnce(&mut Config) -> Res<()>) -> Res<()> {
+    /// Reads the config again under a lock, so that two agents who register at once both succeed. `edit` makes its change twice,
+    /// in the config and in the text, whose comments and order are the owner's.
+    pub fn change(edit: impl FnOnce(&mut Config, &mut DocumentMut) -> Res<()>) -> Res<()> {
         let path = Config::path()?;
         let path = path.canonicalize().unwrap_or(path); // a link to a dotfiles folder stays a link
         let folder = path.parent().unwrap_or(Path::new("/"));
@@ -118,16 +120,60 @@ impl Config {
         fs::create_dir_all(folder).map_err(fail)?;
         let lock = fs::File::open(folder).map_err(fail)?;
         lock.lock().map_err(fail)?;
-        let before = Config::load()?;
-        let mut after = before.clone();
-        edit(&mut after)?;
-        if after != before {
-            let text = toml::to_string(&after).map_err(|e| wrong(e.to_string()))?;
+        if let Some(text) = Config::changed(edit)? {
             let new = path.with_extension(format!("new-{}", std::process::id()));
             fs::write(&new, text).and_then(|()| fs::rename(&new, &path)).map_err(fail)?;
         }
         Ok(())
     }
+
+    /// The text of the config after a change, and None if it stays the same. It writes nothing.
+    pub fn changed(edit: impl FnOnce(&mut Config, &mut DocumentMut) -> Res<()>) -> Res<Option<String>> {
+        let path = Config::path()?;
+        let before = Config::load()?;
+        let mut after = before.clone();
+        let old = fs::read_to_string(&path).unwrap_or_default();
+        let mut doc = old.replace("\r\n", "\n").parse().map_err(|e| wrong(format!("{}: {e}", path.display())))?; // toml_edit writes only \n
+        edit(&mut after, &mut doc)?;
+        if after == before {
+            return Ok(None);
+        }
+        let text = doc.to_string();
+        if !toml::from_str::<Config>(&text).is_ok_and(|c| c == after) {
+            return Err(wrong(format!(
+                "{} is written in a way that kb cannot change. The config was not changed, so do it there by hand",
+                path.display()
+            )));
+        }
+        let text = text.trim_start();
+        Ok(Some(if old.contains("\r\n") { text.replace('\n', "\r\n") } else { text.into() }))
+    }
+
+    /// Puts a base at the end.
+    pub fn push(&mut self, doc: &mut DocumentMut, entry: Entry) {
+        let added = toml::to_string(&Config { bases: vec![entry.clone()] }).unwrap_or_default();
+        *doc = format!("{doc}\n{added}").parse().unwrap_or_default(); // an empty one is refused by `change`
+        self.bases.push(entry);
+    }
+}
+
+/// The blanks and comments before a table.
+pub fn above(decor: &Decor) -> String {
+    decor.prefix().and_then(|p| p.as_str()).unwrap_or_default().into()
+}
+
+/// What stays of the blanks and comments above a table that goes, put before those of the next one: all down to the last blank line.
+pub fn kept(gone: &str, next: &str) -> String {
+    let (mut end, mut at) = (0, 0);
+    for line in gone.split_inclusive('\n') {
+        at += line.len();
+        if line.trim().is_empty() {
+            end = at;
+        }
+    }
+    let first = next.split_inclusive('\n').next().unwrap_or_default();
+    let twice = end > 0 && !first.is_empty() && first.trim().is_empty();
+    format!("{}{}", &gone[..end], if twice { &next[first.len()..] } else { next })
 }
 
 pub fn good_name(name: &str) -> Res<()> {

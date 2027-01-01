@@ -46,6 +46,82 @@ def test_a_proposal_changes_nothing_until_it_is_accepted(kb, name):
     assert kb.json("add", root)["accepted"] is True and kb.config.read_bytes() == config
 
 
+def test_a_second_base_leaves_what_is_written_in_the_config(kb):
+    kb("add", kb.base("one", {"a.md": "# a\n"}), "--accept")
+    mine = "# my bases\n" + kb.config.read_text() + "# the next one is for work\n"
+    kb.config.write_text(mine)
+    kb("add", kb.base("two", {"b.md": "# b\n"}), "--accept")
+    assert kb.config.read_text().startswith(mine)
+    assert [b["name"] for b in kb.json("bases")] == ["one", "two"]
+
+
+def test_a_base_that_changes_or_goes_leaves_the_rest_of_the_config(kb):
+    one, two = kb.base("one", {"a.md": "# a\n"}), kb.base("two", {"b.md": "# b\n"})
+    text = f"""# my bases
+
+[[base]]
+path = "{one}"  # at home
+# the name I like
+name = "one"
+notes = true
+
+[base.rules]
+links = "wiki"  # by me
+
+# for work
+[[base]]
+name = "two" # the second
+path = "{two}"
+rules = {{ links = "wiki" }}
+
+# the end
+"""
+    kb.config.write_text(text)
+    kb("add", one, "--name", "first")
+    text = text.replace('name = "one"\n', 'name = "first"\n')
+    assert kb.config.read_text() == text
+    kb("add", two, "--notes")
+    text = text.replace('name = "first"\nnotes = true\n', 'name = "first"\nnotes = false\n').replace('rules = { links = "wiki" }\n', 'rules = { links = "wiki" }\nnotes = true\n')
+    assert kb.config.read_text() == text
+    kb("remove", "first")
+    assert kb.config.read_text() == "# my bases\n\n# for work\n" + text.partition("# for work\n")[2], "what stands right above and beside may go"
+    kb("remove", "two")
+    assert kb.config.read_text() == "# my bases\n\n# the end\n"
+
+
+@pytest.mark.parametrize("end", ["\n", "\r\n"])
+def test_a_comment_that_a_blank_line_parts_from_a_base_stays(kb, end):
+    """The bases stand close together, the blank lines hold spaces, and the comment above notes is not about notes."""
+    one, two, three = (kb.base(n, {"a.md": "# a\n"}) for n in ("one", "two", "three"))
+    top, middle = "# my bases\n  \n", "\n# the ones below are old\n\t\n"
+    first, second = (f'[[base]]\nname = "{n}"\n\n# about all of it\n\nnotes = {y} # here\npath = "{p}"\nrules = {{ links = "wiki" }}\n' for n, y, p in (("one", "true", one), ("two", "false", two)))
+    third = f'# goes with three\n[[base]]\nname = "three"\npath = "{three}"\n'
+    def now(text):
+        assert kb.config.read_bytes().decode() == text.replace("\n", end)
+    kb.config.write_bytes((top + first + second + middle + third).replace("\n", end).encode())
+    kb("add", two, "--notes")
+    second = second.replace("notes = false", "notes = true")
+    now(top + first.replace("notes = true", "notes = false") + second + middle + third)
+    kb("remove", "one")
+    now(top + second + middle + third)
+    kb("remove", "three")
+    now(top + second + middle)
+    kb("remove", "two")
+    now(top + middle.removeprefix("\n"))
+
+
+def test_a_config_that_kb_cannot_change_in_place_stays_as_it_is(kb):
+    one = kb.base("one", {"a.md": "# a\n"})
+    text = f'base = [{{ name = "one", path = "{one}", rules = {{ links = "wiki" }} }}]  # by me\n'
+    kb.config.write_text(text)
+    for call in (["add", one, "--name", "first"], ["add", one, "--notes"], ["remove", "one"], ["add", kb.base("two", {"b.md": "# b\n"}), "--accept"]):
+        assert "The config was not changed" in kb(*call, code=2).err and kb.config.read_text() == text
+    own = kb.base("own", {"a.md": "# a\n"})
+    head = kb.git(own, "rev-parse", "HEAD")
+    kb("add", own, "--accept", "--own", code=2)
+    assert kb.git(own, "rev-parse", "HEAD") == head and not (own / "kb.toml").exists(), "no rules are committed for a base that is not added"
+
+
 def test_the_counts_for_both_kinds_of_complete(kb):
     files = {"index.md": "[a](a.md)", "a.md": "[b](b.md)", "b.md": "", "c.md": "[gone](gone.md)"}
     counts = kb.json("add", kb.base("w", files))["counts"]

@@ -12,6 +12,7 @@ use crate::{
 use regex::Regex;
 use serde::Serialize;
 use std::{collections::BTreeMap, fs};
+use toml_edit::{DocumentMut, Item, TableLike, Value};
 
 /// What stands behind the rules, for the person who accepts them.
 #[derive(Default, Serialize)]
@@ -72,30 +73,60 @@ pub fn add(a: &Args) -> Res<i32> {
         };
         free(&Config::load()?)?;
         let own = a.has("--own") && !has;
-        if own {
-            landed = Some(own_rules(&base)?);
-        }
         let rules = if has { stored } else { Some(base.rules.clone()).filter(|_| !own) };
-        Config::change(|config| {
+        let edit = |config: &mut Config, doc: &mut DocumentMut| {
             free(config)?;
-            if a.has("--notes") {
-                config.bases.iter_mut().for_each(|e| e.notes = false);
-            }
             let old = config.bases.iter().position(|e| e.dir() == folder);
-            let notes = a.has("--notes") || old.is_some_and(|i| config.bases[i].notes);
-            let entry = Entry { name: name.clone(), path: added.path.clone(), notes, rules };
-            match old {
-                Some(i) => config.bases[i] = entry,
-                None => config.bases.push(entry),
+            let mut tables = doc.get_mut("base").and_then(Item::as_array_of_tables_mut);
+            if a.has("--notes") {
+                config.bases.iter_mut().enumerate().for_each(|(i, e)| e.notes = Some(i) == old);
+                for (i, t) in tables.iter_mut().flat_map(|t| t.iter_mut()).enumerate() {
+                    if Some(i) == old || t.contains_key("notes") {
+                        put(t, "notes", Some(i) == old);
+                    }
+                }
+            }
+            let Some(i) = old else {
+                config.push(doc, Entry { name: name.clone(), path: added.path.clone(), notes: a.has("--notes"), rules: rules.clone() });
+                return Ok(());
+            };
+            (config.bases[i].name, config.bases[i].rules) = (name.clone(), rules.clone());
+            let Some(t) = tables.and_then(|t| t.get_mut(i)) else { return Ok(()) };
+            put(t, "name", &name);
+            match &rules {
+                None => drop(t.remove("rules")),
+                // Rules that stand there are taken as they are, so only new ones are written.
+                Some(new) if !t.contains_key("rules") => {
+                    let new: DocumentMut = toml::to_string(new).unwrap_or_default().parse().unwrap_or_default();
+                    t.insert("rules", toml_edit::value(new.as_table().clone().into_inline_table()));
+                }
+                Some(_) => {}
             }
             Ok(())
-        })?;
+        };
+        if own {
+            Config::changed(edit)?; // a config that kb cannot change stops it here, before the commit
+            landed = Some(own_rules(&base)?);
+        }
+        Config::change(edit)?;
         if a.has("--notes") && !has && !own {
             out::say(Tone::Note, "kb writes only into a base with its own kb.toml. 'kb add PATH --accept --own' writes one");
         }
     }
     out::added(&added, landed.as_ref(), a.json);
     Ok(0)
+}
+
+/// Writes a value, and the comment beside the old one stays.
+fn put(t: &mut dyn TableLike, key: &str, new: impl Into<Value>) {
+    match t.get_mut(key).and_then(Item::as_value_mut) {
+        Some(old) => {
+            let decor = std::mem::take(old.decor_mut());
+            *old = new.into();
+            *old.decor_mut() = decor;
+        }
+        None => drop(t.insert(key, toml_edit::value(new))),
+    }
 }
 
 /// How many links that lead somewhere are written in each style.

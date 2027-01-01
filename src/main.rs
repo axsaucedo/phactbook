@@ -18,6 +18,7 @@ mod write;
 use base::{Config, World};
 use look::Tone;
 use std::collections::HashMap;
+use toml_edit::{Item, Table};
 
 /// Why a command stops, with its exit code: 2 for a wrong call or an error, 3 for a refusal that changed nothing.
 #[derive(Debug)]
@@ -278,12 +279,24 @@ fn bases(a: &Args) -> Res<i32> {
 fn remove(a: &Args) -> Res<i32> {
     let word = &a.words[0];
     let mut gone = None;
-    Config::change(|config| {
+    Config::change(|config, doc| {
         let folder = std::path::absolute(base::expand(word)).unwrap_or_default();
         let folder = folder.canonicalize().unwrap_or(folder);
         let bases = &config.bases;
         let at = bases.iter().position(|e| e.name == *word).or_else(|| bases.iter().position(|e| e.dir() == folder));
-        gone = Some(config.bases.remove(at.ok_or_else(|| wrong(format!("{word} is not a registered base")))?));
+        let at = at.ok_or_else(|| wrong(format!("{word} is not a registered base")))?;
+        gone = Some(config.bases.remove(at));
+        let Some(tables) = doc.get_mut("base").and_then(Item::as_array_of_tables_mut) else { return Ok(()) };
+        // The comment right above it goes with it. What a blank line parts from it stays.
+        let above = tables.get(at).map(|t| base::above(t.decor())).unwrap_or_default();
+        tables.remove(at);
+        match tables.get_mut(at).map(Table::decor_mut) {
+            Some(next) => next.set_prefix(base::kept(&above, &base::above(next))),
+            None => {
+                let end = base::kept(&above, doc.trailing().as_str().unwrap_or_default());
+                doc.set_trailing(if end.trim().is_empty() { "" } else { &end });
+            }
+        }
         Ok(())
     })?;
     if let Some(e) = gone {
