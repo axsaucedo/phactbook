@@ -32,9 +32,10 @@ flowchart LR
 | `make setup` | fetches the crates and the Python packages of the checks |
 | `make build` | builds `target/release/kb` |
 | `make run ARGS="bases"` | runs `kb` on throwaway settings in `./tmp` |
-| `make lint` | formatting, compiler warnings and the forbidden list |
+| `make lint` | formatting, compiler warnings, mistakes in Python and shell, and the forbidden list |
 | `make test` | the checks in `tests/` |
 | `make holdout` | the checks in `holdout/` |
+| `make test-all` | both, side by side, and those that measure seconds last |
 | `make pictures` | draws the pictures of `WALKTHROUGH.md` and the films of the README |
 | `make clean` | removes what was built and what the checks left in `./tmp` |
 

@@ -230,9 +230,20 @@ def test_a_reader_that_stops_early_is_no_error(kb):
         assert p.stderr.read() == b"" and p.wait(60) == 0
 
 
+@pytest.mark.live
+def test_a_full_disk_leaves_the_list_of_bases_as_it_was(kb):
+    kb("add", kb.base("one", {"a.md": "a\n"}), "--accept")
+    before, two = kb.config.read_bytes(), kb.base("two", {"b.md": "b\n"})
+    full = ["sh", "-c", "trap '' XFSZ; ulimit -f 0; exec \"$@\"", "sh", KB]
+    r = subprocess.run([*full, "add", two, "--accept"], cwd=kb.folder, env=kb.env, capture_output=True, stdin=subprocess.DEVNULL, timeout=60)
+    assert r.returncode == 2 and str(kb.config) in r.stderr.decode() and kb.config.read_bytes() == before, r
+    kb("add", two, "--accept")
+    assert [b["name"] for b in kb.json("bases")] == ["one", "two"]
+
+
 def test_two_who_register_at_once_both_succeed(kb):
     roots = [kb.base(f"b{i}", {}, rules="") for i in range(6)]
-    for pair in zip(roots[::2], roots[1::2]):
+    for pair in zip(roots[::2], roots[1::2], strict=True):
         running = [subprocess.Popen([KB, "add", r], env=kb.env, stdout=subprocess.DEVNULL) for r in pair]
         assert [p.wait(60) for p in running] == [0, 0]
     assert len(kb.json("bases")) == 6

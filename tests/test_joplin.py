@@ -2,7 +2,6 @@
 and its import through a batch file says what an export of ours is worth. Spikes 01 to 03 say where the client itself is wrong."""
 import hashlib
 import json
-import os
 import re
 import shutil
 import signal
@@ -349,6 +348,60 @@ def test_edits_on_both_sides_and_a_second_import(running, two):
     start["nothing"].unlink()
     said = take(kb, running.p)
     assert [r["page"] for r in said["reports"] if "joplin_id" in r["message"]] == ["notes/zz/copy.md"] and not start["nothing"].exists() and said["counts"]["deleted"] == 3
+
+
+@rule
+@pytest.mark.parametrize("flag", ["--assume-unchanged", "--skip-worktree"])
+def test_an_import_keeps_words_that_git_was_told_to_look_away_from(running, two, flag):
+    """Such a page is left alone, as any other that is not committed, and all else comes in."""
+    kb, root, work, home, n, add = two
+    add("hidden", "clean")
+    settle(running.p)
+    take(kb, running.p)
+    at = pages(root)[0]
+    hidden, clean = (root / at[n[t]] for t in ("hidden", "clean"))
+    kb.git(root, "update-index", flag, hidden, clean)
+    edit(hidden, f"first {SECRET}".encode(), b"ours, not committed")
+    for t in ("hidden", "clean"):
+        running.change(n[t], body="second\n")
+    add("newcomer")
+    settle(running.p)
+    said = take(kb, running.p)
+    assert "ours, not committed" not in kb.git(root, "show", f"HEAD:{at[n['hidden']]}")  # nobody asked for a commit of them
+    assert body(hidden) == "ours, not committed\n" and body(clean) == "second\n" and n["newcomer"] in pages(root)[0]
+    assert [said["sum"].get(k) for k in ("uncommitted", "changed", "new", "both")] == [1, 1, 1, None]
+    assert [r["page"] for r in said["reports"] if "not committed" in r["message"]] == [f"notes/{at[n['hidden']]}"]
+
+
+@rule
+@pytest.mark.parametrize("flag", ["--assume-unchanged", "--skip-worktree"])
+def test_an_import_takes_line_ends_of_windows_for_no_uncommitted_change(running, two, flag):
+    kb, root, work, home, n, add = two
+    add("windows")
+    settle(running.p)
+    take(kb, running.p)
+    path = root / pages(root)[0][n["windows"]]
+    put(path.parent / ".gitattributes", "*.md text eol=crlf\n")
+    kb.commit(root)
+    path.unlink()
+    kb.git(root, "checkout", "--", path)
+    assert b"\r\n" in path.read_bytes() and kb.git(root, "status", "--porcelain") == ""
+    kb.git(root, "update-index", flag, path)
+    assert "uncommitted" not in take(kb, running.p)["sum"]
+
+
+@rule
+def test_an_import_deletes_no_page_that_a_sparse_checkout_left_out(running, two):
+    kb, root, work, home, n, add = two
+    add("left out")
+    settle(running.p)
+    take(kb, running.p)
+    path = root / pages(root)[0][n["left out"]]
+    kb.git(root, "update-index", "--skip-worktree", path)
+    path.unlink()
+    said = take(kb, running.p)
+    assert said["commit"] is None and "uncommitted" not in said["sum"] and not path.exists()
+    assert kb.git(root, "ls-files", "-v", "--", path).startswith("S ")
 
 
 @live
@@ -893,7 +946,7 @@ def test_an_import_says_what_stays_in_joplin(running, two, tmp_path):
 
 @rule
 def test_a_database_of_another_age_is_named_without_its_sql(running, tmp_path, kb):
-    root = notes(kb)
+    notes(kb)
     p = running.copy(tmp_path / "rest")
     sql(p, "alter table notes rename column altitude to height")  # SQL stands in for an old client, which is not here
     err = kb("import", p.data, "notes", code=2).err
@@ -923,7 +976,6 @@ def test_what_they_print(running, two, tmp_path):
     kb, root, work, home, n, add = two
     add("one", "two")
     p = running.copy(tmp_path / "rest")
-    trash = running.p
     text = kb("import", p.data, "notes").out
     assert "\x1b" not in text
     rows = [int(m) for m in re.findall(r"^ *(\d+)  ", text, re.M)]

@@ -178,6 +178,20 @@ pub fn notice(repo: &Repo) {
     }
 }
 
+/// A copy of a staging area in which git was not told to look away from these pages. Each name ends with a zero byte. Call it under the lock.
+pub fn unmarked(repo: &Repo, index: &Path, names: &str) -> Res<PathBuf> {
+    let look = repo.dir.join("kb/look-index");
+    save(&look, &read(index)?.unwrap_or_default())?;
+    // It keeps the time, by which git knows what it must look at again.
+    let time = at(index, fs::metadata(index).and_then(|m| m.modified()))?;
+    at(&look, File::options().append(true).open(&look).and_then(|f| f.set_modified(time)))?;
+    for mark in ["--no-assume-unchanged", "--no-skip-worktree"] {
+        let args = ["update-index", mark, "-z", "--stdin"];
+        git::good(git::start(&repo.top, &args, Ok(names.as_bytes()), Some(&look))?, &args)?;
+    }
+    Ok(look)
+}
+
 /// Finishes or removes what a killed write left in the checkout that holds this folder, and gives the name of its page.
 pub fn repair(folder: &Path) -> Res<Option<String>> {
     let Some(repo) = git::repo(folder)? else { return Ok(None) };
@@ -400,7 +414,8 @@ impl Store {
         let mut args = vec!["--literal-pathspecs", "diff", "--name-only", "-z", "--no-ext-diff", "--"];
         // A command line has room for so many names only, and without any git looks at all files.
         args.extend(there.iter().map(|c| &c.path[..]).filter(|_| there.len() <= 100));
-        let dirty = if there.is_empty() { String::new() } else { self.git(&args, None, None)? };
+        let look = self.looks_at_all(changes, stored, &versions)?;
+        let dirty = if there.is_empty() { String::new() } else { self.git(&args, None, look.as_deref())? };
         let dirty: HashSet<&str> = dirty.split('\0').collect();
         for ((c, d), both) in changes.iter().zip(disk).zip(stored.chunks_exact(2)) {
             let (head, staged) = (both[0].as_ref().map(|b| &b.0), both[1].as_ref().map(|b| &b.0));
@@ -418,6 +433,19 @@ impl Store {
             return Err(refused(format!("{} {why}", c.path)));
         }
         Ok(())
+    }
+
+    /// git diff is silent about a page that git was told to look away from. So when the bytes of a page are not the staged ones, it is
+    /// asked with a copy of the staging area that has no such marks. An id alone cannot tell, since line ends may differ in a clean page.
+    fn looks_at_all(&self, changes: &[Change], stored: &[Option<git::Blob>], versions: &HashMap<&str, &str>) -> Res<Option<PathBuf>> {
+        let differs = |(c, both): &(&Change, &[Option<git::Blob>])| {
+            both[1].as_ref().zip(versions.get(&c.path[..])).is_some_and(|(staged, version)| staged.0 != *version)
+        };
+        let names: String = changes.iter().zip(stored.chunks_exact(2)).filter(differs).map(|(c, _)| format!("{}\0", c.path)).collect();
+        if names.is_empty() {
+            return Ok(None);
+        }
+        unmarked(&self.repo, &self.kb.join("index"), &names).map(Some)
     }
 
     /// Makes our changes in a staging area, in ours before it is put in place or in the real one. What others have staged stays.

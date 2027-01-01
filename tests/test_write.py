@@ -2,6 +2,7 @@
 import json
 import os
 import random
+import shutil
 import signal
 import subprocess
 import time
@@ -99,9 +100,18 @@ def make(kb, files=FILES, rules=RULES, sub=""):
     return Base(kb, root, top)
 
 
+@pytest.fixture(scope="module")
+def finished(shared_kb):
+    """The repository that most checks begin with. It is made once, and each check gets a copy of its own."""
+    return make(shared_kb).root
+
+
 @pytest.fixture
-def w(kb):
-    return make(kb)
+def w(kb, finished):
+    root = shutil.copytree(finished, kb.folder / "w", symlinks=True)
+    kb.git(root, "update-index", "--refresh")  # the staging area knows files by more than their time, and a copy has new ones
+    kb("add", root, "--name", "w")
+    return Base(kb, root)
 
 
 def foreigners(w):
@@ -212,6 +222,7 @@ def test_killed_at(w, at):
 
 
 @live
+@pytest.mark.timed  # it kills by the time that one write took
 def test_killed_at_any_moment_with_its_git(w):
     dice, seen = random.Random(6), set()
     t = time.time()
@@ -279,6 +290,44 @@ def test_a_person_comes_between_a_kill_and_the_repair(w):
     assert w.run("write", "w/a.md", "--read", w.version("a"), "--log", "- a", body="a2\n")["repaired"] == "w/new.md"
     assert w.landed() == "all"
     w.sound()
+
+
+@live
+def test_a_person_writes_the_page_between_a_kill_and_the_repair(w):
+    w.kill("write", "w/a.md", "--read", w.version("a.md"), "--log", "- a", body="landed\n", at="branch moved")
+    put(w.root / "a.md", "FOREIGN words\n")  # the write is in no file yet, so the page looked as it was
+    p = w.start("write", "w/b.md", "--read", w.version("b.md"), "--log", "- b", body="b2\n")
+    err = p.communicate(timeout=120)[1].decode()
+    assert p.returncode == 0 and "a.md on disk was changed by somebody else" in err, err
+    assert (w.root / "a.md").read_text() == "FOREIGN words\n" and w.head("a.md") == "landed\n" and w.head("b.md") == "b2\n"
+    assert w.git("status", "--porcelain") == " M a.md\n"
+
+
+@live
+def test_files_that_cannot_be_put_in_place_are_named_and_the_next_write_ends_it(w):
+    try:
+        code, err = while_held(w, "branch moved", lambda: w.root.chmod(0o555), *NEW)
+    finally:
+        w.root.chmod(0o755)
+    assert code == 2 and "not in place yet" in err and w.git("rev-parse", "HEAD").strip() in err, err
+    assert w.landed() == "all" and not (w.root / "new.md").exists()
+    assert w.run("write", "w/a.md", "--read", w.version("a"), "--log", "- a", body="a2\n")["repaired"] == "w/new.md"
+    assert (w.root / "new.md").read_text() == BODY and w.landed() == "all" and w.commits() == 3
+    w.sound()
+
+
+@live
+def test_a_full_disk_lands_nothing_and_the_same_write_works_later(w):
+    """No file may grow beyond a limit, which gives a write the same end as a full disk: a part of it, and then an error."""
+    foreign, body = foreigners(w), "".join(f"line {i}\n" for i in range(40_000))
+    full = ["sh", "-c", "trap '' XFSZ; ulimit -f 128; exec \"$@\"", "sh", KB]
+    r = subprocess.run([*full, *NEW], cwd=w.root, env=w.kb.env, input=body.encode(), capture_output=True, timeout=120)
+    assert r.returncode == 2 and r.stdout == b"" and "new.md" in r.stderr.decode(), r
+    assert w.landed(body=body) == "none" and w.commits() == 1 and not (w.root / "new.md").exists()
+    w.sound(foreign)
+    w.run(*NEW, body=body)
+    assert w.landed(body=body) == "all" and (w.root / "new.md").read_text() == body
+    w.sound(foreign)
 
 
 @live
@@ -441,6 +490,16 @@ def test_somebody_edits_the_index_and_the_log_meanwhile(w, at):
 def test_somebody_makes_the_same_page_meanwhile(w):
     code, err = while_held(w, "page half written", lambda: put(w.root / "new.md", "FOREIGN page\n"))
     assert code == 0 and "new.md" in err and (w.root / "new.md").read_text() == "FOREIGN page\n" and w.landed() == "all"
+
+
+@live
+def test_somebody_saves_the_page_between_the_editor_and_the_commit(w):
+    """The browser asks for a line for the log in between, and that question can stand for hours."""
+    w.kb.env["VISUAL"] = "sh -c 'echo mine >> \"$1\"' x"
+    code, err = while_held(w, "lock taken", lambda: put(w.root / "a.md", "FOREIGN page\n"), "edit", "w/a.md", "--log", SAID)
+    assert code == 0, err
+    assert w.head("a.md") == FILES["a.md"] + "mine\n" and SAID in w.head("log.md")
+    assert (w.root / "a.md").read_text() == "FOREIGN page\n" and w.git("status", "--porcelain") == " M a.md\n"
 
 
 @live
@@ -624,6 +683,64 @@ def test_undo_after_later_writes(w):
     w.sound([("disk", "index.md")])
     w.run("undo", "w/a.md")  # the last commit is now the undo itself
     assert w.landed("a.md", line="- [A](a.md) OURS") == "all"
+
+
+@live
+@pytest.mark.parametrize("flag", ["--assume-unchanged", "--skip-worktree"])
+def test_undo_keeps_words_that_git_was_told_to_look_away_from(w, flag):
+    w.run("write", "w/a.md", "--read", w.version("a.md"), "--log", SAID)
+    w.git("update-index", flag, "a.md")
+    put(w.root / "a.md", BODY + "not committed\n")
+    commits = w.commits()
+    assert "not committed" in w.run("undo", "w/a.md", code=3)
+    assert (w.root / "a.md").read_text() == BODY + "not committed\n" and w.commits() == commits
+
+
+@live
+@pytest.mark.parametrize("flag", ["--assume-unchanged", "--skip-worktree"])
+def test_a_write_keeps_words_that_git_was_told_to_look_away_from(w, flag):
+    w.git("update-index", flag, "a.md")
+    put(w.root / "a.md", FILES["a.md"] + "not committed\n")
+    commits = w.commits()
+    assert "not committed" in w.run("write", "w/a.md", "--read", w.version("a.md"), "--log", SAID, code=3)
+    assert (w.root / "a.md").read_text() == FILES["a.md"] + "not committed\n" and w.commits() == commits
+    w.sound()
+
+
+@live
+@pytest.mark.parametrize("flag", ["--assume-unchanged", "--skip-worktree"])
+def test_a_page_that_git_looks_away_from_can_be_written_when_it_has_no_changes(w, flag):
+    w.git("update-index", flag, "a.md")
+    w.run("write", "w/a.md", "--read", w.version("a.md"), "--log", SAID)
+    assert w.head("a.md") == BODY == (w.root / "a.md").read_text()
+    w.sound()
+
+
+@live
+@pytest.mark.parametrize("flag", ["--assume-unchanged", "--skip-worktree"])
+def test_a_page_that_git_looks_away_from_may_have_line_ends_of_windows(w, flag):
+    """Its bytes are not those that git holds, and still nobody has changed it."""
+    w.git("config", "core.autocrlf", "true")
+    (w.root / "a.md").unlink()
+    w.git("checkout", "--", "a.md")
+    assert b"\r\n" in (w.root / "a.md").read_bytes()
+    w.git("update-index", flag, "a.md")
+    w.run("write", "w/a.md", "--read", w.version("a.md"), "--log", SAID)
+    assert w.head("a.md") == BODY
+
+
+@live
+def test_a_clean_page_with_line_ends_of_windows_is_written_and_taken_back(w):
+    """git keeps them in a page that was committed with them, whatever core.autocrlf says, and git add of its text alone would not."""
+    for text in (b"x\r\n", b"x\r\ny\r\n"):
+        (w.root / "a.md").write_bytes(text)
+        w.git("commit", "-qam", "as Windows writes it")
+    w.git("config", "core.autocrlf", "true")
+    assert w.git("status", "--porcelain") == ""
+    w.run("undo", "w/a.md")
+    assert (w.root / "a.md").read_bytes() == b"x\r\n"
+    w.run("write", "w/a.md", "--read", w.version("a.md"), "--log", SAID)
+    assert w.head("a.md") == BODY
 
 
 @live

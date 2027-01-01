@@ -38,7 +38,7 @@ class Browser(Term):
     def columns(self):
         """Where each box begins and ends."""
         row = [self.screen.buffer[0][x].data for x in range(self.screen.columns)]
-        return list(zip([x for x, c in enumerate(row) if c == "╭"], [x for x, c in enumerate(row) if c == "╮"]))
+        return list(zip([x for x, c in enumerate(row) if c == "╭"], [x for x, c in enumerate(row) if c == "╮"], strict=False))  # a narrow window can cut a box
 
     def rows(self, n):
         """The texts in a column, which -1 counts from the right."""
@@ -660,7 +660,7 @@ def test_a_search_of_a_real_base_finds_what_ripgrep_finds(kb, open_):
         files = subprocess.run(["rg", "-liF", "--hidden", "--no-ignore", word, REAL], capture_output=True, text=True).stdout.split("\n")
         found = {os.path.relpath(f, REAL) for f in files if f} & pages
         named = {p for p in pages if word.lower() in os.path.basename(p).lower()}
-        t.press("/", f'"', *word, '"')
+        t.press("/", '"', *word, '"')
         assert int(t.title(1).split()[-1]) == len(found | named), word
         t.press("\x1b")
 
@@ -771,9 +771,9 @@ def test_the_exact_colours(sea, open_):
     t = open_(sea)
     (a, _), *_ = t.columns()
     ph = open_(sea, PH_PANE="")  # set but empty is not set
-    for t in (t, ph):
-        assert t.screen.buffer[20][2].bg == "10081c" and not re.search(rb"184;44;255|55;13;77", t.raw)
-        assert t.screen.buffer[0][0].fg == "a870ff" and t.screen.buffer[0][1].fg == "9f73ff"  # one turn in 56 cells
+    for one in (t, ph):
+        assert one.screen.buffer[20][2].bg == "10081c" and not re.search(rb"184;44;255|55;13;77", one.raw)
+        assert one.screen.buffer[0][0].fg == "a870ff" and one.screen.buffer[0][1].fg == "9f73ff"  # one turn in 56 cells
     t = open_(sea, "open", "sea/index", NO_COLOR="1")
     t.press("n")
     assert not re.search(rb"\x1b\[[0-9;]*[34]8[;:]", t.raw)
@@ -820,6 +820,7 @@ def grounds(t, n):
 
 
 @pytest.mark.rule
+@pytest.mark.timed
 def test_the_chosen_row_glides_and_no_key_waits(kb, open_):
     kb("add", kb.base("a", {f"{n:02}.md": f"# Page {n}\n\nx\n" for n in range(20)}, rules=""))
     t = open_(kb, KB_MOTION="on")
@@ -844,6 +845,7 @@ class Usage(ctypes.Structure):
 
 
 @pytest.mark.live
+@pytest.mark.timed
 def test_at_rest_nothing_wakes_it(sea, open_):
     """The kernel counts the wake-ups."""
     need(sys.platform == "darwin", "proc_pid_rusage")

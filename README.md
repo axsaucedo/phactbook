@@ -136,9 +136,10 @@ make setup      # needs uv: fetches the crates and the Python packages of the ch
 make lint
 make test       # 21 minutes in that run, on a busy machine
 make holdout    # 10 minutes
+make test-all   # both at once, side by side, and the checks that measure seconds last
 ```
 
-A check whose reference is not on your machine is reported as not run, with the reason, and never as passed. The references are `rg`, `lychee`, `nvim`, `node` with Joplin's terminal client in `~/.joplin-bin` or at `JOPLIN_CLIENT`, and a real base of your own: a folder of Markdown pages in git that `KB_REAL_BASE` names. The checks in `tests/test_real.py` and a few others read it and never write to it, and without it they do not run. Two checks fetch the sample notebook of zk from GitHub.
+A check whose reference is not on your machine is reported as not run, with the reason, and never as passed. The references are `rg`, `lychee`, `nvim`, `node` with Joplin's terminal client in `~/.joplin-bin` or at `JOPLIN_CLIENT`, and a real base of your own: a folder of Markdown pages in git that `KB_REAL_BASE` names. The checks in `tests/test_real.py` and a few others read it and never write to it, and without it they do not run. Three checks read the sample notebook of zk, which the first run fetches from GitHub.
 
 [adrs/](adrs/README.md) says how `kb` is built and why.
 
