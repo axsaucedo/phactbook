@@ -678,6 +678,12 @@ fn discreet(f: Fail, dir: &Path, names: Option<&[String]>) -> Fail {
         None if f.message.starts_with("git ") => "git could not do its part of the import".into(),
         None => "a page or a folder stands in the way of the import".into(),
     };
+    // Of the words of git only this path is said. A file below .git is never named after a note.
+    let lock = f.message.split_once("Unable to create '").and_then(|(_, m)| m.split_once("': File exists")).map(|(path, _)| path);
+    let lock = lock.filter(|l| f.message.starts_with("git ") && l.ends_with(".lock") && Path::new(l).exists()).and_then(|l| l.rsplit_once("/.git/"));
+    let stale = lock.map_or(String::new(), |(_, l)| {
+        format!(" The file .git/{l} is in the way. If no git is running, a killed one left it, and you may delete it.")
+    });
     let system = f.message.rsplit(": ").next().filter(|m| m.contains("(os error")).map(|m| format!(": {m}")).unwrap_or_default();
     let log = dir.join(LOG);
     let more = match fs::write(&log, format!("{}\n", f.message)) {
@@ -685,7 +691,7 @@ fn discreet(f: Fail, dir: &Path, names: Option<&[String]>) -> Fail {
         Err(_) => "The rest is left out, since it may hold the title of a note".into(),
     };
     let next = if landed.is_some() { " The next import finishes it." } else { "" };
-    Fail { message: format!("{kind}{system}.{next} {more}"), ..f }
+    Fail { message: format!("{kind}{system}.{next}{stale} {more}"), ..f }
 }
 
 pub fn import(a: &Args) -> Res<i32> {

@@ -633,6 +633,21 @@ def test_no_error_of_an_import_holds_a_title(running, two, tmp_path):
 
 
 @rule
+def test_an_import_names_the_lock_that_a_killed_git_left(running, two):
+    kb, root, work, home, n, add = two
+    add(f"{SECRET} one")
+    settle(running.p)
+    head, lock = kb.git(root, "rev-parse", "HEAD"), root / ".git/refs/heads/main.lock"
+    lock.touch()
+    for _ in range(2):
+        r = kb("import", running.p.data, "notes", code=3)
+        assert "The file .git/refs/heads/main.lock is in the way. If no git is running, a killed one left it, and you may delete it." in r.err, r.err
+        assert SECRET.lower() not in r.err.lower() and "update-ref" not in r.err and kb.git(root, "rev-parse", "HEAD") == head
+    lock.unlink()
+    assert take(kb, running.p)["counts"]["new"] >= 1
+
+
+@rule
 @pytest.mark.parametrize("table, column, value", [
     ("notes", "body", b"Zebra"), ("notes", "title", b"Zebra"), ("notes", "author", b"Zebra"), ("folders", "title", b"Zebra"), ("notes", "user_updated_time", "Zebra"),
     ("notes", "todo_due", b"1")])
