@@ -230,7 +230,6 @@ def test_a_reader_that_stops_early_is_no_error(kb):
         assert p.stderr.read() == b"" and p.wait(60) == 0
 
 
-@pytest.mark.live
 def test_a_full_disk_leaves_the_list_of_bases_as_it_was(kb):
     kb("add", kb.base("one", {"a.md": "a\n"}), "--accept")
     before, two = kb.config.read_bytes(), kb.base("two", {"b.md": "b\n"})
