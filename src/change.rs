@@ -346,8 +346,15 @@ impl Draft {
         not_elsewhere(&base)?;
         let dirty = match &base.repo {
             Some(r) => {
-                let args = ["--literal-pathspecs", "status", "--porcelain", "-uall", "--ignored", "--", &base.in_repo(&page)];
-                !git::must(&r.top, &args)?.is_empty()
+                let path = base.in_repo(&page);
+                let args = ["--literal-pathspecs", "status", "--porcelain", "-uall", "--ignored", "--", &path];
+                // It is silent about a page that git was told to look away from, which ls-files -v shows by a small letter or an S.
+                let mark = git::must(&r.top, &["--literal-pathspecs", "ls-files", "-v", "-z", "--", &path])?;
+                let changed = || -> Res<bool> {
+                    let held = git::blobs(&r.top, &[format!("HEAD:{path}")], None)?.remove(0).map(|b| b.0);
+                    Ok(held != git::versions(&r.top, std::slice::from_ref(&path))?.pop())
+                };
+                !git::must(&r.top, &args)?.is_empty() || (mark.starts_with(|c: char| c == 'S' || c.is_lowercase()) && changed()?)
             }
             None => true,
         };

@@ -76,6 +76,17 @@ def test_when_an_edit_stays_uncommitted(kb, w):
     assert kb.git(w, "rev-parse", "HEAD") == head and kb.git(w, "status", "--porcelain") == " M a.md\n M log.md\n"
 
 
+@pytest.mark.parametrize("flag", ["--assume-unchanged", "--skip-worktree"])
+def test_edit_leaves_earlier_words_that_git_was_told_to_look_away_from(kb, w, flag):
+    kb.git(w, "update-index", flag, "a.md")
+    assert kb.json("edit", "w/a", "--log", "- two")["commit"], "a clean page is committed as ever"
+    kb.git(w, "update-index", flag, "a.md")  # that commit took the mark away
+    head = kb.git(w, "rev-parse", "HEAD")
+    put(w / "a.md", "one\ntwo\nnot committed\n")
+    assert kb.json("edit", "w/a", "--log", "- x")["commit"] is None
+    assert kb.git(w, "rev-parse", "HEAD") == head and (w / "a.md").read_text() == "one\ntwo\nnot committed\ntwo\n"
+
+
 def test_somebody_writes_the_page_while_the_editor_is_open(kb, w):
     inner = f"'{KB}' write w/a.md --read {kb.json('show', 'w/a')['version']} --log '- theirs' < '{kb.folder}/theirs' >&2 && echo mine > "
     put(kb.folder / "theirs", "theirs\n")
